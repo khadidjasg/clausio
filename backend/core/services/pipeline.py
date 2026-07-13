@@ -15,7 +15,10 @@ def run_processing_pipeline(deposit_id: int) -> None:
     """Version synchrone, appelee par la tache Celery. Separee pour rester testable sans Celery."""
     from apps.deposits.models import Deposit
     from core.domain.spec_sections import SpecDocument
-    from core.infrastructure.ai_client import get_default_text_client, get_default_transcription_client
+    from core.infrastructure.ai_client import (
+        get_default_text_client,
+        get_default_transcription_client,
+    )
 
     deposit = Deposit.objects.select_related("project").get(id=deposit_id)
     deposit.status = Deposit.Status.TRANSCRIBING
@@ -33,14 +36,17 @@ def run_processing_pipeline(deposit_id: int) -> None:
     text_client = get_default_text_client()
     schema_hint = str(SpecDocument().to_dict())
     generated = text_client.generate_structured(
-        prompt=f"A partir de cet echange avec un client, redige un cahier des charges :\n\n{deposit.transcript}",
-        schema_hint=schema_hint,
+        prompt=(
+            f"A partir de cet echange avec un client, redige un cahier des charges "
+            f":\n\n{deposit.transcript}"
+        ),
+       schema_hint=schema_hint,
     )
     _save_specification(deposit.project_id, generated)
 
 
 def _save_specification(project_id: int, content: dict) -> None:
-    from apps.specs.models import SpecRevision, Specification
+    from apps.specs.models import Specification, SpecRevision
 
     spec, _ = Specification.objects.update_or_create(
         project_id=project_id,

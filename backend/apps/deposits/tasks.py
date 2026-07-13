@@ -9,4 +9,4 @@ def process_deposit_task(self, deposit_id: int):
     try:
         run_processing_pipeline(deposit_id)
     except Exception as exc:
-        raise self.retry(exc=exc)
+        raise self.retry(exc=exc) from exc

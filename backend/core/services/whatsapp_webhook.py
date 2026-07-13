@@ -51,5 +51,5 @@ def _create_deposit_from_message(message: dict):
             source_type=Deposit.SourceType.WHATSAPP_LIVE,
             raw_text=message["text"]["body"],
         )
-    # audio / video : le media doit d'abord etre telecharge depuis l'API Meta (media id -> URL -> fichier)
+    # audio / video : le media doit d'abord etre telecharge depuis l'API Meta
     return None

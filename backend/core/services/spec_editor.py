@@ -1,4 +1,4 @@
-"""Edition du cahier des charges via une instruction en langage naturel ('rends la section X plus formelle')."""
+"""Edition du cahier des charges via une instruction en langage naturel."""
 
 
 def apply_ai_edit(specification, instruction: str):

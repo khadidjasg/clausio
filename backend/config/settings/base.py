@@ -2,6 +2,7 @@
 Parametres communs a tous les environnements.
 Les valeurs sensibles viennent des variables d'environnement (.env), jamais en dur ici.
 """
+
 from datetime import timedelta
 from pathlib import Path
 
@@ -69,7 +70,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
-    "default": env.db("DATABASE_URL", default="postgres://clausio:clausio_dev_password@db:5432/clausio")
+    "default": env.db(
+        "DATABASE_URL", default="postgres://clausio:clausio_dev_password@db:5432/clausio"
+    )
 }
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -115,7 +118,7 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Clausio API",
-    "DESCRIPTION": "API de generation de cahiers des charges a partir de reunions et conversations client",
+    "DESCRIPTION": "API de generation de cahiers des charges a partir de reunions et conversations",
     "VERSION": "0.1.0",
 }
 

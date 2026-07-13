@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import SpecRevision, Specification
+from .models import Specification, SpecRevision
 
 
 class SpecificationSerializer(serializers.ModelSerializer):

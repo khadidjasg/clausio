@@ -2,7 +2,7 @@ from django.db import models
 
 
 class WhatsAppEvent(models.Model):
-    """Log brut de chaque evenement recu du webhook Meta, avant traitement (utile pour debug/audit)."""
+    """Log brut de chaque evenement recu du webhook Meta (utile pour debug/audit)."""
 
     payload = models.JSONField()
     processed = models.BooleanField(default=False)

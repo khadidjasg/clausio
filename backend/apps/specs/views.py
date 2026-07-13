@@ -16,7 +16,7 @@ class SpecificationViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="ask-ai")
     def ask_ai(self, request, pk=None):
-        """L'utilisateur demande a l'IA de modifier une partie du cahier des charges (ex: 'plus formel')."""
+        """L'utilisateur demande a l'IA de modifier une partie du cahier des charges."""
         spec = self.get_object()
         serializer = AskAIEditSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

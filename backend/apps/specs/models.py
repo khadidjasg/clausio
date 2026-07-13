@@ -7,7 +7,9 @@ class Specification(models.Model):
     """Le cahier des charges genere pour un projet. Contenu stocke en JSONB (structure flexible)."""
 
     project = models.OneToOneField(Project, on_delete=models.CASCADE, related_name="specification")
-    content = models.JSONField(default=dict, help_text="Sections structurees : objectifs, perimetre, delais, etc.")
+    content = models.JSONField(
+        default=dict, help_text="Sections structurees : objectifs, perimetre, delais, etc."
+    )
     version = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -24,9 +26,13 @@ class SpecRevision(models.Model):
         AI_EDIT = "ai_edit", "Modifie via demande a l'IA"
         MANUAL_EDIT = "manual_edit", "Modifie manuellement"
 
-    specification = models.ForeignKey(Specification, on_delete=models.CASCADE, related_name="revisions")
+    specification = models.ForeignKey(
+        Specification, on_delete=models.CASCADE, related_name="revisions"
+    )
     origin = models.CharField(max_length=20, choices=Origin.choices)
-    instruction = models.TextField(blank=True, help_text="Instruction envoyee a l'IA, si applicable")
+    instruction = models.TextField(
+        blank=True, help_text="Instruction envoyee a l'IA, si applicable"
+    )
     content_snapshot = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
 

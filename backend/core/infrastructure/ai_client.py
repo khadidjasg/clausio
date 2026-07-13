@@ -2,6 +2,7 @@
 Clients IA (Groq et Gemini). Interface commune pour pouvoir changer de fournisseur
 sans toucher au reste du code (c'est tout l'interet de la couche infrastructure).
 """
+
 from abc import ABC, abstractmethod
 
 from django.conf import settings
@@ -39,12 +40,16 @@ class GroqTextClient(TextGenerationClient):
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[
-                {"role": "system", "content": f"Reponds uniquement en JSON valide. Structure attendue : {schema_hint}"},
+                {
+                    "role": "system",
+                    "content": f"Reponds uniquement en JSON valide. Structure : {schema_hint}",
+                   },
                 {"role": "user", "content": prompt},
             ],
             response_format={"type": "json_object"},
         )
         import json
+
         return json.loads(response.choices[0].message.content)
 
 

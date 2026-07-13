@@ -1,5 +1,4 @@
 import pytest
-from django.conf import settings
 
 
 @pytest.mark.django_db

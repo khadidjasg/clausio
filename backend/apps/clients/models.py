@@ -5,10 +5,14 @@ from django.db import models
 class Client(models.Model):
     """Le client final du freelance (celui avec qui il echange pour un projet)."""
 
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="clients")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="clients"
+    )
     name = models.CharField(max_length=255)
     email = models.EmailField(blank=True)
-    phone_number = models.CharField(max_length=32, blank=True, help_text="Pour le rattachement WhatsApp")
+    phone_number = models.CharField(
+        max_length=32, blank=True, help_text="Pour le rattachement WhatsApp"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -26,7 +30,9 @@ class Project(models.Model):
         PROCESSING = "processing", "En traitement"
         READY = "ready", "Pret"
 
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="projects")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="projects"
+    )
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="projects")
     title = models.CharField(max_length=255)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
