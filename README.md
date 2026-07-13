@@ -66,6 +66,5 @@ docker compose exec backend poetry run pytest
 docker compose exec frontend npm run test
 ```
 
-## Equipe
 
-Voir `docs/repartition.md` pour la repartition des taches entre les 3 membres.
+
