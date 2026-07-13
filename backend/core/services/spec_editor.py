@@ -1,9 +1,10 @@
 """Edition du cahier des charges via une instruction en langage naturel."""
 
+from core.infrastructure.ai_client import get_default_text_client
+
 
 def apply_ai_edit(specification, instruction: str):
     from apps.specs.models import SpecRevision
-    from core.infrastructure.ai_client import get_default_text_client
 
     client = get_default_text_client()
     updated_content = client.generate_structured(
