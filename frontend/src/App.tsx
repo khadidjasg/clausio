@@ -1,0 +1,17 @@
+import { Route, Routes } from "react-router-dom";
+
+import DashboardPage from "./pages/DashboardPage";
+import LoginPage from "./pages/LoginPage";
+import NewDepositPage from "./pages/NewDepositPage";
+import SpecificationPage from "./pages/SpecificationPage";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<DashboardPage />} />
+      <Route path="/deposits/new" element={<NewDepositPage />} />
+      <Route path="/specifications/:id" element={<SpecificationPage />} />
+    </Routes>
+  );
+}

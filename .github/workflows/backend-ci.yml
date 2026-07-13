@@ -1,0 +1,63 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ["backend/**"]
+  pull_request:
+    branches: [main, dev]
+    paths: ["backend/**"]
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: clausio_test
+          POSTGRES_USER: clausio
+          POSTGRES_PASSWORD: clausio_test_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+
+    env:
+      DATABASE_URL: postgres://clausio:clausio_test_password@localhost:5432/clausio_test
+      REDIS_URL: redis://localhost:6379/0
+      DJANGO_SECRET_KEY: ci-secret-key
+      DJANGO_DEBUG: "True"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer Poetry
+        run: pipx install poetry
+
+      - name: Installer les dependances
+        run: poetry install
+
+      - name: Lint (ruff)
+        run: poetry run ruff check .
+
+      - name: Verification des migrations
+        run: poetry run python manage.py makemigrations --check --dry-run
+
+      - name: Tests (pytest)
+        run: poetry run pytest

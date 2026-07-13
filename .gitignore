@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+staticfiles/
+media/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# Env
+.env
+.env.local
+*.env.*
+!*.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Docker
+*.pid
+
+# Logs
+*.log
