@@ -14,16 +14,13 @@ interface DashboardLayoutProps {
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                                            active,
                                                            children,
-                                                           userName,
-                                                           userRole,
-                                                           userInitials,
                                                          }) => {
   return (
     <div className="flex min-h-screen" style={{ background: COLORS.bg }}>
       <Sidebar active={active} />
 
       <div className="flex-1 min-w-0">
-        <NavbarDashboard userName={userName} userRole={userRole} userInitials={userInitials} />
+        <NavbarDashboard />
         <main className="p-6 lg:p-8">{children}</main>
       </div>
     </div>
