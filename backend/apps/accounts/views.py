@@ -1,8 +1,10 @@
-from rest_framework import generics, permissions
+from rest_framework import generics, permissions, status
+from rest_framework.response import Response
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .serializers import RegisterSerializer, UserSerializer
+from .social_auth import GithubAuthSerializer, GoogleAuthSerializer, _tokens_for
 
 
 class RegisterView(generics.CreateAPIView):
@@ -59,3 +61,35 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class EmailTokenObtainPairView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+
+
+class GoogleAuthView(generics.GenericAPIView):
+    """POST {id_token} -> verifie aupres de Google, connecte ou cree le compte."""
+
+    serializer_class = GoogleAuthSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, created = serializer.save()
+        return Response(
+            {**_tokens_for(user), "user": UserSerializer(user).data, "created": created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class GithubAuthView(generics.GenericAPIView):
+    """POST {code} -> echange aupres de GitHub, connecte ou cree le compte."""
+
+    serializer_class = GithubAuthSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, created = serializer.save()
+        return Response(
+            {**_tokens_for(user), "user": UserSerializer(user).data, "created": created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
