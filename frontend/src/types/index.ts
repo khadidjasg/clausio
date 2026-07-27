@@ -12,7 +12,10 @@ export interface MockUser {
   id: string;
   fullName: string;
   email: string;
-  password: string; // Plain text - for local/dev simulation ONLY
+  password: string;
+  company?: string;
+  role?: string;
+  avatar?: string | null;
 }
 
 export interface AuthUser {
@@ -51,26 +54,30 @@ export type ProjectSource = 'WhatsApp' | 'Meeting Audio' | 'Video' | 'Manual';
 export interface Project {
   id: string;
   name: string;
-  clientId: string; // Reference to client ID
-  clientName: string; // Denormalized for quick access
-  clientColor?: string; // Denormalized for UI
+  clientId: string;
+  clientName: string;
+  clientColor?: string;
   status: ProjectStatus;
-  progress: number; // 0 - 100
+  progress: number;
   source: ProjectSource;
-  updatedAgo?: string; // For UI display
-  createdAt: string; // ISO date
-  updatedAt: string; // ISO date
+  updatedAgo?: string;
+  createdAt: string;
+  updatedAt: string;
   description?: string;
   budget?: number;
   deadline?: string;
   tags?: string[];
 }
 
-// Project card data type (uses Project directly)
-export type ProjectCardData = Pick<
-  Project,
-  'name' | 'clientName' | 'clientColor' | 'source' | 'status' | 'progress' | 'updatedAgo'
->;
+export interface ProjectCardData {
+  name: string;
+  client: string;
+  clientColor: string;
+  source: ProjectSource;
+  status: ProjectStatus;
+  progress: number;
+  updatedAgo: string;
+}
 
 // ============================================================
 // CLIENT TYPES (with relation to Projects)
@@ -84,8 +91,8 @@ export interface Client {
   company: string;
   email: string;
   phone: string;
-  projectsCount: number; // Denormalized for quick access
-  projectIds?: string[]; // References to project IDs
+  projectsCount: number;
+  projectIds?: string[];
   createdAt?: string;
   updatedAt?: string;
   address?: string;
@@ -93,7 +100,6 @@ export interface Client {
   notes?: string;
 }
 
-// Client card data type (uses Client directly)
 export type ClientCardData = Pick<
   Client,
   'name' | 'initials' | 'avatarColor' | 'company' | 'email' | 'phone' | 'projectsCount'
@@ -108,10 +114,10 @@ export type ContractType = 'specification' | 'proposal' | 'contract';
 
 export interface Contract {
   id: string;
-  projectId: string; // Reference to project
-  projectName: string; // Denormalized for quick access
-  clientId: string; // Reference to client
-  clientName: string; // Denormalized for quick access
+  projectId: string;
+  projectName: string;
+  clientId: string;
+  clientName: string;
   createdAt: Date;
   lastModified: Date;
   status: ContractStatus;
@@ -121,15 +127,15 @@ export interface Contract {
   readingTime: number;
   wordCount: number;
   isFavorite: boolean;
-  content?: string; // Full contract content
+  content?: string;
   sections?: ContractSection[];
-  generatedBy?: string; // User ID who generated
+  generatedBy?: string;
   template?: string;
 }
 
 export interface ContractSection {
   id: string;
-  contractId?: string; // Reference to parent contract
+  contractId?: string;
   title: string;
   content: string;
   order?: number;
@@ -148,7 +154,6 @@ export interface DashboardStat {
   isLive?: boolean;
 }
 
-// RecentProject uses Project type with specific fields
 export type RecentProject = Pick<
   Project,
   'id' | 'name' | 'clientName' | 'status' | 'progress' | 'source' | 'createdAt' | 'updatedAt'
@@ -161,11 +166,11 @@ export interface RecentActivity {
   date: string;
   time: string;
   user: string;
-  userId?: string; // Reference to user
+  userId?: string;
   source: 'AI' | 'Upload' | 'Manual';
-  projectId?: string; // Reference to related project
-  clientId?: string; // Reference to related client
-  contractId?: string; // Reference to related contract
+  projectId?: string;
+  clientId?: string;
+  contractId?: string;
 }
 
 export interface QuickAction {
@@ -174,7 +179,7 @@ export interface QuickAction {
   description: string;
   icon: 'folder' | 'uploadCloud' | 'sparkles' | 'users' | 'settings' | 'fileText' | 'calendar' | 'plus' | 'search';
   route: string;
-  permission?: string[]; // Required permissions
+  permission?: string[];
 }
 
 // ============================================================
@@ -194,8 +199,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp?: Date;
-  projectId?: string; // Reference to project
-  clientId?: string; // Reference to client
+  projectId?: string;
+  clientId?: string;
 }
 
 export interface AiGenerationOptions {
@@ -252,7 +257,6 @@ export interface WorkspaceSettings {
 // API RESPONSE TYPES (for future backend integration)
 // ============================================================
 
-// Use unknown instead of any for better type safety
 export type ApiData =
   | Project
   | Client
@@ -344,12 +348,12 @@ export interface UploadFile {
   progress?: number;
   status: 'pending' | 'uploading' | 'completed' | 'error';
   createdAt: Date;
-  projectId?: string; // Reference to project
-  clientId?: string; // Reference to client
-  uploadedBy: string; // User ID
+  projectId?: string;
+  clientId?: string;
+  uploadedBy: string;
   metadata?: {
-    duration?: number; // For audio/video files
-    pages?: number; // For PDFs
+    duration?: number;
+    pages?: number;
     wordCount?: number;
   };
 }
@@ -365,7 +369,7 @@ export interface Notification {
   type: 'success' | 'error' | 'warning' | 'info';
   read: boolean;
   createdAt: Date;
-  userId?: string; // Recipient
+  userId?: string;
   action?: {
     label: string;
     route: string;
@@ -528,7 +532,7 @@ export interface QueryOptions {
   filter?: FilterOption[];
   limit?: number;
   offset?: number;
-  include?: string[]; // Relations to include
+  include?: string[];
 }
 
 // ============================================================
@@ -676,4 +680,70 @@ export interface PageViewEvent {
   timestamp?: Date;
   userId?: string;
   sessionId?: string;
+}
+
+// ============================================================
+// SETTINGS & PLANS TYPES
+// ============================================================
+
+export type BillingCycle = "monthly" | "yearly";
+export type SubscriptionStatus = "active" | "inactive" | "cancelled" | "expired";
+export type SupportLevel = "email" | "priority" | "24/7";
+
+export interface PlanFeature {
+  label: string;
+  included: boolean;
+  tooltip?: string;
+}
+
+export interface Plan {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  period: string;
+  description: string;
+  features: PlanFeature[];
+  popular?: boolean;
+  icon: string;
+  limits: {
+    projects: number | 'unlimited';
+    teamMembers: number | 'unlimited';
+    aiGenerations: number | 'unlimited';
+    storage: string;
+    support: SupportLevel;
+  };
+}
+
+export interface UserSubscription {
+  planId: string;
+  status: SubscriptionStatus;
+  startDate: Date;
+  endDate: Date;
+  billingCycle: BillingCycle;
+  autoRenew: boolean;
+  paymentMethod?: string;
+}
+
+export interface BillingRecord {
+  id: string;
+  date: Date;
+  amount: number;
+  currency: string;
+  status: 'paid' | 'pending' | 'failed' | 'refunded';
+  plan: string;
+  description: string;
+  invoiceUrl?: string;
+}
+
+export interface SystemSettings {
+  maintenanceMode: boolean;
+  version: string;
+  lastUpdated: Date;
+  features: {
+    aiGeneration: boolean;
+    documentEditor: boolean;
+    teamCollaboration: boolean;
+    analytics: boolean;
+  };
 }
