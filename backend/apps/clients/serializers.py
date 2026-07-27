@@ -15,3 +15,11 @@ class ProjectSerializer(serializers.ModelSerializer):
         model = Project
         fields = ["id", "client", "title", "status", "created_at"]
         read_only_fields = ["id", "status", "created_at"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Sécurité : un utilisateur ne doit pouvoir rattacher un projet
+        # qu'à l'un de ses propres clients (sinon IDOR via l'id du client).
+        request = self.context.get("request")
+        if request is not None:
+            self.fields["client"].queryset = Client.objects.filter(owner=request.user)
