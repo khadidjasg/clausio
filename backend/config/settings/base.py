@@ -124,6 +124,15 @@ SPECTACULAR_SETTINGS = {
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"])
 
+# --- OAuth social login (Google / GitHub) ---
+# Ces identifiants s'obtiennent sur :
+#  - Google : https://console.cloud.google.com/apis/credentials
+#  - GitHub : https://github.com/settings/developers
+# En production, les URLs de callback doivent etre en HTTPS avec le vrai domaine.
+GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
+GITHUB_OAUTH_CLIENT_ID = env("GITHUB_OAUTH_CLIENT_ID", default="")
+GITHUB_OAUTH_CLIENT_SECRET = env("GITHUB_OAUTH_CLIENT_SECRET", default="")
+
 # --- Celery ---
 CELERY_BROKER_URL = env("REDIS_URL", default="redis://redis:6379/0")
 CELERY_RESULT_BACKEND = env("REDIS_URL", default="redis://redis:6379/0")
