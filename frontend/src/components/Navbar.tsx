@@ -2,7 +2,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import Button from "./Button";
-const logoImg = "/src/assets/logo.jpg";
+import logoImg from "../assets/logo.jpg";
 
 export const COLORS = {
   bg: "#F8FAFC",

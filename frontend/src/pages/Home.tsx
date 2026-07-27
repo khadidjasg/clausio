@@ -4,7 +4,7 @@ import Button from "../components/Button";
 import Card from "../components/Card";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-const heroImg = "/src/assets/hero-image.png";
+import heroImg from "../assets/hero-image.png";
 
 /* ============================================================
    PALETTE (source unique)
