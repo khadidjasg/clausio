@@ -1,8 +1,10 @@
-// Sidebar.tsx - Version Responsive (Mobile: 3 colonnes en bas, sans hamburger)
+
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { COLORS } from "../layouts/AuthLayout";
-const logoImg = "/src/assets/logo.jpg";
+
+
+const logoImg = "/logo.jpg";
 
 /* ---------- Icons ---------- */
 const IconGrid = () => (
@@ -63,9 +65,9 @@ export type SidebarPage =
   | "clients"
   | "ai-contract-generator"
   | "documents"
-  |  "profile"
-  |  "settings"
-  |  "upgrade"
+  | "profile"
+  | "settings"
+  | "upgrade"
   | "DocumentEditor"
   | "history";
 

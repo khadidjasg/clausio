@@ -3,8 +3,8 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Navbar from "../components/Navbar";
 
-// Import du logo
-const logoImg = "/src/assets/logo.jpg";
+
+const logoImg = "/logo.jpg";
 
 export const COLORS = {
   bg: "#F8FAFC",
@@ -93,7 +93,6 @@ const IconSparklesSm = () => (
 
 /* ---------- Inputs / Boutons réutilisables ---------- */
 
-// ✅ CORRIGÉ: value, onChange et name ajoutés pour permettre les formulaires contrôlés
 export const AuthInput: React.FC<{
   icon: React.ReactNode;
   placeholder: string;
@@ -121,7 +120,6 @@ export const AuthInput: React.FC<{
   </div>
 );
 
-// ✅ CORRIGÉ: type, disabled et onClick ajoutés pour supporter submit / loading state
 export const AuthPrimaryButton: React.FC<{
   label: string;
   gradient: [string, string];
@@ -343,24 +341,20 @@ export const AuthShellWithNavbar: React.FC<{
       ? "Sign in to continue managing your AI-generated project specifications."
       : "Start transforming client conversations into professional project specifications.";
 
-  // ✅ Fonction pour gérer la navigation vers les ancres
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault();
     const targetId = href.replace('#', '');
 
     if (location.pathname === '/') {
-      // Si on est sur Home → scroll
       const element = document.getElementById(targetId);
       if (element) {
         element.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     } else {
-      // Si on est sur une autre page → naviguer vers Home avec l'ancre
       navigate(`/${href}`);
     }
   };
 
-  // ✅ Liens avec gestion de navigation
   const navLinks = [
     { label: "Features", href: "#features", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#features") },
     { label: "How it Works", href: "#how-it-works", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#how-it-works") },
@@ -377,7 +371,6 @@ export const AuthShellWithNavbar: React.FC<{
         backgroundAttachment: "fixed",
       }}
     >
-      {/* ✅ Navbar avec gestion des clics */}
       <Navbar
         logo={logoSrc || logoImg}
         navLinks={navLinks}
