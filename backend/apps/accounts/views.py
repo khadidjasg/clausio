@@ -5,11 +5,68 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .serializers import RegisterSerializer, UserSerializer
 from .social_auth import GithubAuthSerializer, GoogleAuthSerializer, _tokens_for
+from .throttling import AuthRateThrottle
 
 
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def perform_create(self, serializer):
+        from .email_verification import send_verification_email
+
+        user = serializer.save()
+        send_verification_email(user)
+
+
+class VerifyEmailView(generics.GenericAPIView):
+    """POST {email, code} -> confirme l'email avec le code recu (valable 5 min)."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from .email_verification import verify_code
+
+        email = request.data.get("email", "")
+        code = request.data.get("code", "")
+        user = verify_code(email, code)
+        if user is None:
+            return Response(
+                {"detail": "Code invalide ou expire."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response({"detail": "Email verifie avec succes.", "email": user.email})
+
+
+class ResendVerificationEmailView(generics.GenericAPIView):
+    """POST {email} -> renvoie un nouveau code si un compte local non verifie existe.
+    Reponse volontairement identique dans tous les cas (compte inexistant,
+    deja verifie, ou code envoye) pour ne jamais reveler si un email est
+    enregistre chez nous (anti enumeration de comptes)."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    GENERIC_MESSAGE = {
+        "detail": "Si un compte non verifie existe pour cet email, un code vient d'etre envoye."
+    }
+
+    def post(self, request, *args, **kwargs):
+        from django.contrib.auth import get_user_model
+
+        from .email_verification import send_verification_email
+
+        User = get_user_model()
+        email = request.data.get("email", "")
+        try:
+            user = User.objects.get(email__iexact=email, auth_provider=User.AuthProvider.LOCAL)
+            if not user.email_verified:
+                send_verification_email(user)
+        except User.DoesNotExist:
+            pass
+
+        return Response(self.GENERIC_MESSAGE, status=status.HTTP_200_OK)
 
 
 class MeView(generics.RetrieveUpdateAPIView):
@@ -36,6 +93,7 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     def validate(self, attrs):
         from django.contrib.auth import authenticate, get_user_model
+        from rest_framework.exceptions import PermissionDenied
         from rest_framework_simplejwt.exceptions import AuthenticationFailed
 
         User = get_user_model()
@@ -55,12 +113,21 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         if user is None:
             raise AuthenticationFailed("Email ou mot de passe incorrect.", "no_active_account")
 
+        if user.auth_provider == User.AuthProvider.LOCAL and not user.email_verified:
+            raise PermissionDenied(
+                {
+                    "detail": "Confirme ton adresse email avant de te connecter.",
+                    "code": "email_not_verified",
+                }
+            )
+
         refresh = self.get_token(user)
         return {"refresh": str(refresh), "access": str(refresh.access_token)}
 
 
 class EmailTokenObtainPairView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+    throttle_classes = [AuthRateThrottle]
 
 
 class GoogleAuthView(generics.GenericAPIView):
@@ -68,6 +135,7 @@ class GoogleAuthView(generics.GenericAPIView):
 
     serializer_class = GoogleAuthSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -84,6 +152,7 @@ class GithubAuthView(generics.GenericAPIView):
 
     serializer_class = GithubAuthSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
 
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

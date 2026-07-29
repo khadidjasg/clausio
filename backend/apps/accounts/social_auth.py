@@ -47,6 +47,7 @@ def _find_or_create_user(*, email: str, full_name: str, provider: str) -> tuple:
             "username": _generate_unique_username(email),
             "full_name": full_name or email.split("@")[0],
             "auth_provider": provider,
+            "email_verified": True,  # verifie par Google/GitHub, pas besoin de re-verifier
         },
     )
     if created:

@@ -15,6 +15,9 @@ class User(AbstractUser):
     auth_provider = models.CharField(
         max_length=20, choices=AuthProvider.choices, default=AuthProvider.LOCAL
     )
+    email_verified = models.BooleanField(default=False)
+    email_verification_code = models.CharField(max_length=6, blank=True, null=True)
+    email_verification_code_expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
