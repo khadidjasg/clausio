@@ -15,7 +15,7 @@ class Specification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
-        return f"Cahier des charges - {self.project.title} (v{self.version})"
+        return f"Cahier des charges - {self.project.name} (v{self.version})"
 
 
 class SpecRevision(models.Model):

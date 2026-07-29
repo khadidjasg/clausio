@@ -10,7 +10,7 @@ from core.services.spec_editor import apply_ai_edit
 @pytest.mark.django_db
 def test_apply_ai_edit_updates_content_and_increments_version(user):
     client = Client.objects.create(owner=user, name="Client test")
-    project = Project.objects.create(owner=user, client=client, title="Projet test")
+    project = Project.objects.create(owner=user, client=client, name="Projet test")
     spec = Specification.objects.create(project=project, content={"objectives": {"content": "v1"}})
 
     fake_client = MagicMock()
