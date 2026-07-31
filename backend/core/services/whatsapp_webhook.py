@@ -44,7 +44,14 @@ def handle_incoming_whatsapp_event(payload: dict):
 
         deposit = _create_deposit_from_message(message, project)
         if deposit is None:
-            event.error_reason = f"Type de message non supporte : {message.get('type')}"
+            message_type = message.get("type")
+            if message_type in _SUPPORTED_MEDIA_TYPES:
+                event.error_reason = (
+                    f"Echec du telechargement du media ({message_type}) : "
+                    "verifier WHATSAPP_ACCESS_TOKEN (token expire ou manquant ?)"
+                )
+            else:
+                event.error_reason = f"Type de message non supporte : {message_type}"
             event.save(update_fields=["matched_client", "error_reason"])
             return event
 

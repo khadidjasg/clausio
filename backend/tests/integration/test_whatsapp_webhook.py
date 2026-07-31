@@ -193,6 +193,9 @@ class TestWebhookMediaMessage:
         assert response.status_code == 200
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is False
+        # Message explicite, distinct de "type non supporte" (bug corrige
+        # apres un vrai test WhatsApp ou les deux causes etaient confondues)
+        assert "echec du telechargement" in event.error_reason.lower()
 
     def test_image_message_is_acknowledged_but_not_processed(
         self, api_client, client_with_project
