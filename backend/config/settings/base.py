@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.deposits",
     "apps.specs",
     "apps.integrations",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [

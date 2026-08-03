@@ -94,7 +94,9 @@ class TestWhatsAppImport:
         assert "file" in response.data
 
     def test_rejects_corrupted_zip(self, authenticated_client, project):
-        fake_zip = SimpleUploadedFile("export.zip", b"pas vraiment un zip", content_type="application/zip")
+        fake_zip = SimpleUploadedFile(
+            "export.zip", b"pas vraiment un zip", content_type="application/zip"
+        )
         response = authenticated_client.post(
             "/api/deposits/import-whatsapp/",
             {"project": project.id, "file": fake_zip},

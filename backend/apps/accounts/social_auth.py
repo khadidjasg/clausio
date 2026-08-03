@@ -9,6 +9,7 @@ fournisseur (ex : email_verified=True chez Google).
 """
 
 import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils.crypto import get_random_string
 from google.auth.transport import requests as google_requests
@@ -16,8 +17,6 @@ from google.oauth2 import id_token as google_id_token
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.tokens import RefreshToken
-
-from django.conf import settings
 
 User = get_user_model()
 
@@ -71,7 +70,7 @@ class GoogleAuthSerializer(serializers.Serializer):
                 value, google_requests.Request(), settings.GOOGLE_OAUTH_CLIENT_ID
             )
         except ValueError as exc:
-            raise AuthenticationFailed(f"Jeton Google invalide : {exc}")
+            raise AuthenticationFailed(f"Jeton Google invalide : {exc}") from exc
 
         if not payload.get("email_verified", False):
             raise AuthenticationFailed("Email Google non verifie par Google.")

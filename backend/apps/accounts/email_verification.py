@@ -72,6 +72,66 @@ def verify_code(email: str, code: str):
     user.email_verification_code = None
     user.email_verification_code_expires_at = None
     user.save(
-        update_fields=["email_verified", "email_verification_code", "email_verification_code_expires_at"]
+        update_fields=[
+            "email_verified",
+            "email_verification_code",
+            "email_verification_code_expires_at",
+        ]
     )
+    return user
+
+
+def send_password_reset_email(user):
+    code = _generate_code()
+    user.password_reset_code = code
+    user.password_reset_code_expires_at = timezone.now() + CODE_VALIDITY
+    user.save(update_fields=["password_reset_code", "password_reset_code_expires_at"])
+
+    send_mail(
+        subject="Reinitialisation de mot de passe - Clausio",
+        message=(
+            f"Tu as demande a reinitialiser ton mot de passe.\n\n"
+            f"Ton code : {code}\n"
+            f"Valable 5 minutes. Si tu n'es pas a l'origine de cette demande, ignore cet email."
+        ),
+        from_email=None,
+        recipient_list=[user.email],
+        fail_silently=True,
+    )
+    return code
+
+
+def verify_password_reset_code(email: str, code: str):
+    """Retourne l'utilisateur si le code est valide, SANS consommer le code
+    (la consommation se fait explicitement apres avoir change le mot de passe,
+    voir reset_password ci-dessous) ni marquer quoi que ce soit d'autre."""
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    try:
+        user = User.objects.get(email__iexact=email)
+    except User.DoesNotExist:
+        return None
+
+    if not user.password_reset_code or not code:
+        return None
+    if user.password_reset_code != code:
+        return None
+    if user.password_reset_code_expires_at is None:
+        return None
+    if timezone.now() > user.password_reset_code_expires_at:
+        return None
+
+    return user
+
+
+def reset_password(email: str, code: str, new_password: str):
+    user = verify_password_reset_code(email, code)
+    if user is None:
+        return None
+
+    user.set_password(new_password)
+    user.password_reset_code = None
+    user.password_reset_code_expires_at = None
+    user.save(update_fields=["password", "password_reset_code", "password_reset_code_expires_at"])
     return user

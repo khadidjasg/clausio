@@ -77,6 +77,73 @@ class MeView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
+class ForgotPasswordView(generics.GenericAPIView):
+    """POST {email} -> envoie un code de reinitialisation si un compte local
+    existe. Meme reponse generique dans tous les cas (anti enumeration)."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    GENERIC_MESSAGE = {
+        "detail": (
+            "Si un compte existe pour cet email, un code de reinitialisation "
+            "vient d'etre envoye."
+        )
+    }
+
+    def post(self, request, *args, **kwargs):
+        from django.contrib.auth import get_user_model
+
+        from .email_verification import send_password_reset_email
+
+        User = get_user_model()
+        email = request.data.get("email", "")
+        try:
+            user = User.objects.get(email__iexact=email, auth_provider=User.AuthProvider.LOCAL)
+            send_password_reset_email(user)
+        except User.DoesNotExist:
+            pass
+
+        return Response(self.GENERIC_MESSAGE, status=status.HTTP_200_OK)
+
+
+class ResetPasswordView(generics.GenericAPIView):
+    """POST {email, code, newPassword, confirmNewPassword} -> change le mot
+    de passe si le code est valide (5 min, comme la verification d'email)."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        from .email_verification import reset_password
+
+        email = request.data.get("email", "")
+        code = request.data.get("code", "")
+        new_password = request.data.get("newPassword", "")
+        confirm_password = request.data.get("confirmNewPassword", "")
+
+        if new_password != confirm_password:
+            return Response(
+                {"confirmNewPassword": "Les deux mots de passe ne correspondent pas."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(new_password)
+        except DjangoValidationError as exc:
+            return Response({"newPassword": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = reset_password(email, code, new_password)
+        if user is None:
+            return Response(
+                {"detail": "Code invalide ou expire."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response({"detail": "Mot de passe reinitialise avec succes."})
+
+
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Le frontend envoie {email, password} : pas de champ username visible
     côté client, donc le login s'authentifie sur l'email plutôt que sur le
@@ -92,6 +159,8 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         self.fields["email"] = drf_serializers.EmailField()
 
     def validate(self, attrs):
+        from datetime import timedelta
+
         from django.contrib.auth import authenticate, get_user_model
         from rest_framework.exceptions import PermissionDenied
         from rest_framework_simplejwt.exceptions import AuthenticationFailed
@@ -99,6 +168,7 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         User = get_user_model()
         email = attrs.get("email", "")
         password = attrs.get("password", "")
+        remember_me = bool(self.initial_data.get("rememberMe", False))
 
         try:
             candidate = User.objects.get(email__iexact=email)
@@ -122,6 +192,10 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
             )
 
         refresh = self.get_token(user)
+        # "Se souvenir de moi" coche -> session longue (30j) ; sinon courte (1j).
+        # Sans ce choix explicite, tout le monde aurait la meme duree par defaut,
+        # ce qui rend la case a cocher inutile cote frontend.
+        refresh.set_exp(lifetime=timedelta(days=30) if remember_me else timedelta(days=1))
         return {"refresh": str(refresh), "access": str(refresh.access_token)}
 
 

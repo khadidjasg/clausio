@@ -1,6 +1,6 @@
 import pytest
 
-from apps.clients.models import Client, Project
+from apps.clients.models import Client
 
 
 @pytest.fixture
@@ -101,8 +101,9 @@ class TestEmailVerification:
         assert user.email_verification_code is not None
 
     def test_verify_email_with_valid_code_marks_user_verified(self, api_client):
-        from apps.accounts.email_verification import send_verification_email
         from django.contrib.auth import get_user_model
+
+        from apps.accounts.email_verification import send_verification_email
 
         User = get_user_model()
         user = User.objects.create_user(
@@ -120,8 +121,9 @@ class TestEmailVerification:
         assert user.email_verification_code is None  # code consomme, non reutilisable
 
     def test_verify_email_with_wrong_code_is_rejected(self, api_client):
-        from apps.accounts.email_verification import send_verification_email
         from django.contrib.auth import get_user_model
+
+        from apps.accounts.email_verification import send_verification_email
 
         User = get_user_model()
         user = User.objects.create_user(
@@ -137,10 +139,12 @@ class TestEmailVerification:
         assert user.email_verified is False
 
     def test_verify_email_with_expired_code_is_rejected(self, api_client):
-        from apps.accounts.email_verification import send_verification_email
+        from datetime import timedelta
+
         from django.contrib.auth import get_user_model
         from django.utils import timezone
-        from datetime import timedelta
+
+        from apps.accounts.email_verification import send_verification_email
 
         User = get_user_model()
         user = User.objects.create_user(
@@ -186,8 +190,9 @@ class TestEmailVerification:
         assert response.status_code == 401  # pas 403 : le mdp est verifie en premier
 
     def test_user_can_login_after_verifying_email(self, api_client):
-        from apps.accounts.email_verification import send_verification_email
         from django.contrib.auth import get_user_model
+
+        from apps.accounts.email_verification import send_verification_email
 
         User = get_user_model()
         newly_registered = User.objects.create_user(

@@ -78,9 +78,12 @@ def client_with_project(db, user):
 @pytest.fixture(autouse=True)
 def _mock_pipeline(settings):
     # Django force DEBUG=False pendant les tests (comportement standard).
-    # Ces tests ne portent pas sur la signature -> on reactive le bypass dev
-    # pour eux ; TestWebhookSignatureVerification desactive ça explicitement
+    # Ces tests ne portent pas sur la signature -> on force un etat neutre
+    # et deterministe (secret vide + bypass dev), INDEPENDANT du vrai .env
+    # du developpeur (qui peut tres bien contenir un vrai secret Meta en ce
+    # moment). TestWebhookSignatureVerification desactive ça explicitement
     # dans chaque test pour verifier le vrai comportement de securite.
+    settings.WHATSAPP_APP_SECRET = ""
     settings.DEBUG = True
     with patch("core.services.whatsapp_webhook.launch_processing_pipeline") as mock:
         yield mock

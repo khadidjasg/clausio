@@ -70,7 +70,9 @@ class TestDepositUpload:
         assert response.status_code == 201
 
     def test_rejects_unsupported_file_type(self, authenticated_client, project):
-        bad_file = SimpleUploadedFile("virus.exe", b"x" * 100, content_type="application/x-msdownload")
+        bad_file = SimpleUploadedFile(
+            "virus.exe", b"x" * 100, content_type="application/x-msdownload"
+        )
         response = authenticated_client.post(
             "/api/deposits/",
             {"project": project.id, "source_type": "audio", "file": bad_file},

@@ -81,7 +81,7 @@ class ClientSerializer(serializers.ModelSerializer):
         try:
             phone_validator(cleaned)
         except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages[0])
+            raise serializers.ValidationError(exc.messages[0]) from exc
         return cleaned
 
 

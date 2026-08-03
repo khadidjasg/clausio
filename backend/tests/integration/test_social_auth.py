@@ -1,7 +1,6 @@
 from unittest.mock import Mock, patch
 
 import pytest
-
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -76,7 +75,13 @@ class TestGithubAuth:
         profile_resp = Mock(status_code=200, json=lambda: {"name": "Khadidja", "login": "khadidja"})
         emails_resp = Mock(
             status_code=200,
-            json=lambda: [{"email": "khadidja@users.noreply.github.com", "verified": True, "primary": True}],
+            json=lambda: [
+                {
+                    "email": "khadidja@users.noreply.github.com",
+                    "verified": True,
+                    "primary": True,
+                }
+            ],
         )
         mock_get.side_effect = [profile_resp, emails_resp]
 
@@ -95,7 +100,10 @@ class TestGithubAuth:
 
         mock_post.return_value = Mock(json=lambda: {"access_token": "gho_fake"})
         profile_resp = Mock(status_code=200, json=lambda: {"name": "Test", "login": "test"})
-        emails_resp = Mock(status_code=200, json=lambda: [{"email": "x@y.com", "verified": False, "primary": True}])
+        emails_resp = Mock(
+            status_code=200,
+            json=lambda: [{"email": "x@y.com", "verified": False, "primary": True}],
+        )
         mock_get.side_effect = [profile_resp, emails_resp]
 
         response = api_client.post("/api/auth/github/", {"code": "fake-code"})
