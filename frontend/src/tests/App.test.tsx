@@ -17,13 +17,13 @@ function renderApp(initialRoute = "/") {
 }
 
 describe("App routing", () => {
-  it("affiche le dashboard sur la route racine", () => {
+  it("renders the landing page on the root route", () => {
     renderApp("/");
-    expect(screen.getByText(/vos projets/i)).toBeInTheDocument();
+    expect(screen.getByText(/into professional project specifications/i)).toBeInTheDocument();
   });
 
-  it("affiche la page de connexion sur /login", () => {
-    renderApp("/login");
-    expect(screen.getByText(/connexion a clausio/i)).toBeInTheDocument();
+  it("renders the sign-in page on /signin", () => {
+    renderApp("/signin");
+    expect(screen.getByText(/welcome back/i)).toBeInTheDocument();
   });
 });
