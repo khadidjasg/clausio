@@ -1,22 +1,15 @@
 """
-Definition des plans d'abonnement Clausio.
-
-Version FACTICE assumee : aucun vrai paiement n'est traite ici. Les boutons
-"Upgrade" fonctionnent (changent le plan de l'utilisateur en base, de facon
-persistante), mais aucune carte bancaire n'est jamais demandee ni debitee.
-
-Integrer un vrai fournisseur de paiement (Stripe et consorts) plus tard ne
-demanderait de toucher que la vue SubscribeView ci-dessous : le contrat API
-(GET /plans/, GET /subscription/, POST /subscribe/) resterait identique pour
-le frontend, donc migrer vers un vrai paiement plus tard = zero changement
-cote React.
+Stub subscription plans. No real payment processing.
+The API contract (GET /plans/, GET /subscription/, POST /subscribe/)
+is designed to stay stable when a real provider (Stripe, etc.)
+is integrated later.
 """
 
 PLANS = [
     {
         "id": "starter",
         "name": "Starter",
-        "description": "Pour decouvrir Clausio et tester sur quelques projets.",
+        "description": "To discover Clausio and try it out on a few projects.",
         "icon": "sparkle",
         "price": 0,
         "currency": "$",
@@ -25,20 +18,20 @@ PLANS = [
             "projects": 3,
             "teamMembers": 1,
             "aiGenerations": 10,
-            "storage": "500 Mo",
+            "storage": "500 MB",
         },
         "features": [
-            {"label": "Depot audio/video", "included": True},
-            {"label": "Import export WhatsApp", "included": True},
-            {"label": "Generation IA du cahier des charges", "included": True},
-            {"label": "Webhook WhatsApp en direct", "included": False},
-            {"label": "Support prioritaire", "included": False},
+            {"label": "Audio/video deposit", "included": True},
+            {"label": "WhatsApp export import", "included": True},
+            {"label": "AI spec document generation", "included": True},
+            {"label": "Live WhatsApp webhook", "included": False},
+            {"label": "Priority support", "included": False},
         ],
     },
     {
         "id": "pro",
         "name": "Pro",
-        "description": "Pour les freelances actifs avec plusieurs clients en parallele.",
+        "description": "For active freelancers juggling several clients at once.",
         "icon": "crown",
         "price": 19,
         "currency": "$",
@@ -47,20 +40,20 @@ PLANS = [
             "projects": "unlimited",
             "teamMembers": 3,
             "aiGenerations": 200,
-            "storage": "20 Go",
+            "storage": "20 GB",
         },
         "features": [
-            {"label": "Depot audio/video", "included": True},
-            {"label": "Import export WhatsApp", "included": True},
-            {"label": "Generation IA du cahier des charges", "included": True},
-            {"label": "Webhook WhatsApp en direct", "included": True},
-            {"label": "Support prioritaire", "included": False},
+            {"label": "Audio/video deposit", "included": True},
+            {"label": "WhatsApp export import", "included": True},
+            {"label": "AI spec document generation", "included": True},
+            {"label": "Live WhatsApp webhook", "included": True},
+            {"label": "Priority support", "included": False},
         ],
     },
     {
         "id": "business",
         "name": "Business",
-        "description": "Pour les agences avec plusieurs freelances et clients simultanes.",
+        "description": "For agencies with several freelancers and clients at once.",
         "icon": "building",
         "price": 49,
         "currency": "$",
@@ -69,17 +62,17 @@ PLANS = [
             "projects": "unlimited",
             "teamMembers": "unlimited",
             "aiGenerations": "unlimited",
-            "storage": "100 Go",
+            "storage": "100 GB",
         },
         "features": [
-            {"label": "Depot audio/video", "included": True},
-            {"label": "Import export WhatsApp", "included": True},
-            {"label": "Generation IA du cahier des charges", "included": True},
-            {"label": "Webhook WhatsApp en direct", "included": True},
+            {"label": "Audio/video deposit", "included": True},
+            {"label": "WhatsApp export import", "included": True},
+            {"label": "AI spec document generation", "included": True},
+            {"label": "Live WhatsApp webhook", "included": True},
             {
-                "label": "Support prioritaire",
+                "label": "Priority support",
                 "included": True,
-                "tooltip": "Reponse sous 4h ouvrees",
+                "tooltip": "Response within 4 business hours",
             },
         ],
     },
