@@ -2,7 +2,7 @@ from django.db import models
 
 
 class WhatsAppEvent(models.Model):
-    """Log brut de chaque evenement recu du webhook Meta (utile pour debug/audit)."""
+    """Raw log of every event received from the Meta webhook (useful for debugging/auditing)."""
 
     payload = models.JSONField()
     processed = models.BooleanField(default=False)
@@ -21,7 +21,7 @@ class WhatsAppEvent(models.Model):
         related_name="whatsapp_events",
     )
     error_reason = models.CharField(
-        max_length=255, blank=True, help_text="Rempli si l'evenement n'a pas pu etre traite"
+        max_length=255, blank=True, help_text="Filled in if the event could not be processed"
     )
     received_at = models.DateTimeField(auto_now_add=True)
 
