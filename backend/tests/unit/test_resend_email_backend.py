@@ -13,7 +13,7 @@ class TestResendEmailBackend:
         mock_post.return_value = Mock(status_code=200)
         backend = ResendEmailBackend()
         message = EmailMessage(
-            subject="Test", body="Contenu", from_email="onboarding@resend.dev", to=["x@y.com"]
+            subject="Test", body="Content", from_email="onboarding@resend.dev", to=["x@y.com"]
         )
 
         sent = backend.send_messages([message])
@@ -28,7 +28,7 @@ class TestResendEmailBackend:
     def test_does_nothing_silently_without_api_key(self):
         backend = ResendEmailBackend(fail_silently=True)
         message = EmailMessage(
-            subject="Test", body="Contenu", from_email="onboarding@resend.dev", to=["x@y.com"]
+            subject="Test", body="Content", from_email="onboarding@resend.dev", to=["x@y.com"]
         )
 
         sent = backend.send_messages([message])
@@ -40,7 +40,7 @@ class TestResendEmailBackend:
         mock_post.return_value = Mock(status_code=422, text="domain not verified")
         backend = ResendEmailBackend(fail_silently=False)
         message = EmailMessage(
-            subject="Test", body="Contenu", from_email="onboarding@resend.dev", to=["x@y.com"]
+            subject="Test", body="Content", from_email="onboarding@resend.dev", to=["x@y.com"]
         )
 
         import pytest

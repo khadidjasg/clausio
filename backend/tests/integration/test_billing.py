@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 
 from apps.billing.models import Subscription
 
@@ -31,6 +34,30 @@ class TestCurrentSubscription:
         assert response.data["billingCycle"] == "monthly"
         assert Subscription.objects.filter(user=user).exists()
 
+    def test_overdue_active_subscription_flips_to_expired_on_read(self, authenticated_client, user):
+        Subscription.objects.create(
+            user=user,
+            plan_id="pro",
+            billing_cycle="monthly",
+            status=Subscription.Status.ACTIVE,
+            end_date=timezone.now() - timedelta(days=1),
+        )
+        response = authenticated_client.get("/api/billing/subscription/")
+        assert response.status_code == 200
+        assert response.data["status"] == "expired"
+        assert Subscription.objects.get(user=user).status == Subscription.Status.EXPIRED
+
+    def test_subscription_with_future_end_date_stays_active(self, authenticated_client, user):
+        Subscription.objects.create(
+            user=user,
+            plan_id="pro",
+            billing_cycle="monthly",
+            status=Subscription.Status.ACTIVE,
+            end_date=timezone.now() + timedelta(days=10),
+        )
+        response = authenticated_client.get("/api/billing/subscription/")
+        assert response.data["status"] == "active"
+
 
 @pytest.mark.django_db
 class TestSubscribe:
@@ -54,7 +81,8 @@ class TestSubscribe:
 
     def test_rejects_unknown_plan(self, authenticated_client):
         response = authenticated_client.post(
-            "/api/billing/subscribe/", {"planId": "plan_qui_nexiste_pas", "billingCycle": "monthly"}
+            "/api/billing/subscribe/",
+            {"planId": "plan_that_does_not_exist", "billingCycle": "monthly"},
         )
         assert response.status_code == 400
         assert "planId" in response.data
@@ -67,8 +95,8 @@ class TestSubscribe:
         assert "billingCycle" in response.data
 
     def test_no_payment_fields_required(self, authenticated_client):
-        """Version factice : aucune carte bancaire, aucun champ de paiement
-        n'est jamais exige - juste planId et billingCycle."""
+        """Fake version: no card, no payment field is ever required -
+        just planId and billingCycle."""
         response = authenticated_client.post(
             "/api/billing/subscribe/", {"planId": "business", "billingCycle": "monthly"}
         )

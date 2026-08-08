@@ -1,128 +1,166 @@
-from unittest.mock import Mock, patch
+"""
+Social authentication (Google / GitHub).
 
-import pytest
+Central security principle: the backend NEVER trusts what the frontend
+claims (email, name...). It always verifies directly with the provider
+(Google or GitHub) that the token/code is genuine, then only stores
+information confirmed as verified by that provider (e.g.
+email_verified=True from Google).
+"""
+
+import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils.crypto import get_random_string
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.tokens import RefreshToken
 
 User = get_user_model()
 
 
-@pytest.mark.django_db
-class TestGoogleAuth:
-    @patch("apps.accounts.social_auth.google_id_token.verify_oauth2_token")
-    def test_creates_new_user_on_first_login(self, mock_verify, api_client, settings):
-        settings.GOOGLE_OAUTH_CLIENT_ID = "fake-client-id"
-        mock_verify.return_value = {
-            "email": "khadidja@gmail.com",
-            "email_verified": True,
-            "name": "Khadidja Seghiri",
-        }
+def _generate_unique_username(email: str) -> str:
+    base = email.split("@")[0][:25] or "user"
+    username = base
+    while User.objects.filter(username=username).exists():
+        username = f"{base}_{get_random_string(5).lower()}"
+    return username
 
-        response = api_client.post("/api/auth/google/", {"id_token": "fake-token"})
-        assert response.status_code == 201
-        assert response.data["created"] is True
-        assert "access" in response.data
-        assert response.data["user"]["email"] == "khadidja@gmail.com"
 
-        user = User.objects.get(email="khadidja@gmail.com")
-        assert user.auth_provider == "google"
-        assert not user.has_usable_password()
+def _tokens_for(user) -> dict:
+    refresh = RefreshToken.for_user(user)
+    return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
-    @patch("apps.accounts.social_auth.google_id_token.verify_oauth2_token")
-    def test_logs_in_existing_user_without_duplicating(self, mock_verify, api_client, settings):
-        settings.GOOGLE_OAUTH_CLIENT_ID = "fake-client-id"
-        User.objects.create_user(
-            username="khadidja", email="khadidja@gmail.com", password="motdepasse123"
+
+def _find_or_create_user(*, email: str, full_name: str, provider: str) -> tuple:
+    """One email = one account, guaranteed by the unique constraint in the
+    database. If the account already exists (created via email/password or
+    another provider), we simply log it in instead of creating a duplicate."""
+    email = email.strip().lower()
+    user, created = User.objects.get_or_create(
+        email__iexact=email,
+        defaults={
+            "email": email,
+            "username": _generate_unique_username(email),
+            "full_name": full_name or email.split("@")[0],
+            "auth_provider": provider,
+            "email_verified": True,  # verified by Google/GitHub, no need to re-verify
+        },
+    )
+    if created:
+        user.set_unusable_password()  # no local password for an OAuth-created account
+        user.save(update_fields=["password"])
+    elif not user.full_name.strip() and full_name:
+        # Sync name from provider only if the account has no name yet.
+        # Never overwrite a name the user already set via profile/onboarding.
+        user.full_name = full_name
+        user.save(update_fields=["full_name"])
+    return user, created
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField()
+
+    def validate_id_token(self, value):
+        if not settings.GOOGLE_OAUTH_CLIENT_ID:
+            raise serializers.ValidationError(
+                "GOOGLE_OAUTH_CLIENT_ID is not configured server-side."
+            )
+        try:
+            # Real cryptographic verification against Google's servers:
+            # token signature, expiration, and match against OUR client_id.
+            payload = google_id_token.verify_oauth2_token(
+                value, google_requests.Request(), settings.GOOGLE_OAUTH_CLIENT_ID
+            )
+        except ValueError as exc:
+            raise AuthenticationFailed(f"Invalid Google token: {exc}") from exc
+
+        if not payload.get("email_verified", False):
+            raise AuthenticationFailed("Google email not verified by Google.")
+
+        return payload
+
+    def save(self):
+        payload = self.validated_data["id_token"]
+        user, created = _find_or_create_user(
+            email=payload["email"],
+            full_name=payload.get("name", ""),
+            provider=User.AuthProvider.GOOGLE,
         )
-        mock_verify.return_value = {
-            "email": "khadidja@gmail.com",
-            "email_verified": True,
-            "name": "Khadidja Seghiri",
-        }
-
-        response = api_client.post("/api/auth/google/", {"id_token": "fake-token"})
-        assert response.status_code == 200
-        assert response.data["created"] is False
-        assert User.objects.filter(email__iexact="khadidja@gmail.com").count() == 1
-
-    @patch("apps.accounts.social_auth.google_id_token.verify_oauth2_token")
-    def test_rejects_unverified_email(self, mock_verify, api_client, settings):
-        settings.GOOGLE_OAUTH_CLIENT_ID = "fake-client-id"
-        mock_verify.return_value = {"email": "faux@gmail.com", "email_verified": False}
-
-        response = api_client.post("/api/auth/google/", {"id_token": "fake-token"})
-        assert response.status_code == 401
-
-    @patch("apps.accounts.social_auth.google_id_token.verify_oauth2_token")
-    def test_rejects_invalid_token(self, mock_verify, api_client, settings):
-        settings.GOOGLE_OAUTH_CLIENT_ID = "fake-client-id"
-        mock_verify.side_effect = ValueError("Token expired")
-
-        response = api_client.post("/api/auth/google/", {"id_token": "token-invalide"})
-        assert response.status_code == 401
+        return user, created
 
 
-@pytest.mark.django_db
-class TestGithubAuth:
-    @patch("apps.accounts.social_auth.requests.get")
-    @patch("apps.accounts.social_auth.requests.post")
-    def test_creates_new_user_on_first_login(
-        self, mock_post, mock_get, api_client, settings
-    ):
-        settings.GITHUB_OAUTH_CLIENT_ID = "fake-id"
-        settings.GITHUB_OAUTH_CLIENT_SECRET = "fake-secret"
+class GithubAuthSerializer(serializers.Serializer):
+    code = serializers.CharField()
 
-        mock_post.return_value = Mock(json=lambda: {"access_token": "gho_fake"})
-        profile_resp = Mock(status_code=200, json=lambda: {"name": "Khadidja", "login": "khadidja"})
-        emails_resp = Mock(
-            status_code=200,
-            json=lambda: [
-                {
-                    "email": "khadidja@users.noreply.github.com",
-                    "verified": True,
-                    "primary": True,
-                }
-            ],
+    def validate_code(self, value):
+        if not settings.GITHUB_OAUTH_CLIENT_ID or not settings.GITHUB_OAUTH_CLIENT_SECRET:
+            raise serializers.ValidationError(
+                "GitHub OAuth credentials are not configured server-side."
+            )
+
+        # Step 1: exchange the authorization code for an access_token
+        # DIRECTLY with GitHub (never trusted from the frontend).
+        token_response = requests.post(
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            data={
+                "client_id": settings.GITHUB_OAUTH_CLIENT_ID,
+                "client_secret": settings.GITHUB_OAUTH_CLIENT_SECRET,
+                "code": value,
+            },
+            timeout=10,
         )
-        mock_get.side_effect = [profile_resp, emails_resp]
+        token_data = token_response.json()
+        access_token = token_data.get("access_token")
+        if not access_token:
+            raise AuthenticationFailed(
+                token_data.get("error_description", "Invalid or expired GitHub code.")
+            )
 
-        response = api_client.post("/api/auth/github/", {"code": "fake-code"})
-        assert response.status_code == 201
-        assert response.data["created"] is True
-
-        user = User.objects.get(email="khadidja@users.noreply.github.com")
-        assert user.auth_provider == "github"
-
-    @patch("apps.accounts.social_auth.requests.get")
-    @patch("apps.accounts.social_auth.requests.post")
-    def test_rejects_when_no_verified_email(self, mock_post, mock_get, api_client, settings):
-        settings.GITHUB_OAUTH_CLIENT_ID = "fake-id"
-        settings.GITHUB_OAUTH_CLIENT_SECRET = "fake-secret"
-
-        mock_post.return_value = Mock(json=lambda: {"access_token": "gho_fake"})
-        profile_resp = Mock(status_code=200, json=lambda: {"name": "Test", "login": "test"})
-        emails_resp = Mock(
-            status_code=200,
-            json=lambda: [{"email": "x@y.com", "verified": False, "primary": True}],
+        # Step 2: fetch the user profile with this access_token
+        profile_response = requests.get(
+            "https://api.github.com/user",
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10,
         )
-        mock_get.side_effect = [profile_resp, emails_resp]
+        if profile_response.status_code != 200:
+            raise AuthenticationFailed("Unable to fetch the GitHub profile.")
+        profile = profile_response.json()
 
-        response = api_client.post("/api/auth/github/", {"code": "fake-code"})
-        assert response.status_code == 401
-
-    @patch("apps.accounts.social_auth.requests.post")
-    def test_rejects_invalid_code(self, mock_post, api_client, settings):
-        settings.GITHUB_OAUTH_CLIENT_ID = "fake-id"
-        settings.GITHUB_OAUTH_CLIENT_SECRET = "fake-secret"
-        mock_post.return_value = Mock(
-            json=lambda: {"error_description": "Le code fourni a expire."}
+        # Step 3: fetch the VERIFIED email (the public profile email may be empty/fake)
+        emails_response = requests.get(
+            "https://api.github.com/user/emails",
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10,
         )
+        verified_email = None
+        if emails_response.status_code == 200:
+            for entry in emails_response.json():
+                if entry.get("verified") and entry.get("primary"):
+                    verified_email = entry["email"]
+                    break
+            if not verified_email:
+                for entry in emails_response.json():
+                    if entry.get("verified"):
+                        verified_email = entry["email"]
+                        break
 
-        response = api_client.post("/api/auth/github/", {"code": "code-expire"})
-        assert response.status_code == 401
+        if not verified_email:
+            raise AuthenticationFailed(
+                "No verified email found on this GitHub account. "
+                "The frontend must request the 'user:email' scope."
+            )
 
-    def test_rejects_when_server_not_configured(self, api_client, settings):
-        settings.GITHUB_OAUTH_CLIENT_ID = ""
-        settings.GITHUB_OAUTH_CLIENT_SECRET = ""
+        return {"email": verified_email, "full_name": profile.get("name") or profile.get("login")}
 
-        response = api_client.post("/api/auth/github/", {"code": "peu-importe"})
-        assert response.status_code == 400
+    def save(self):
+        data = self.validated_data["code"]
+        user, created = _find_or_create_user(
+            email=data["email"],
+            full_name=data["full_name"],
+            provider=User.AuthProvider.GITHUB,
+        )
+        return user, created

@@ -9,10 +9,6 @@ from apps.deposits.models import Deposit
 
 @pytest.fixture(autouse=True)
 def _mock_pipeline():
-    """La creation d'un depot declenche normalement Celery (.delay(), qui a
-    besoin d'un vrai broker Redis). En test, on isole cette dependance
-    externe : on verifie seulement qu'elle est appelee, pas qu'elle marche
-    reellement (ca, c'est le rayon de la Personne 2 / pipeline IA)."""
     with patch("apps.deposits.views.launch_processing_pipeline") as mock:
         yield mock
 
@@ -20,7 +16,7 @@ def _mock_pipeline():
 @pytest.fixture
 def project(db, user):
     client_obj = Client.objects.create(owner=user, name="Client Acme")
-    return Project.objects.create(owner=user, client=client_obj, name="Projet Test")
+    return Project.objects.create(owner=user, client=client_obj, name="Test Project")
 
 
 @pytest.fixture
@@ -28,7 +24,7 @@ def other_user(db):
     from django.contrib.auth import get_user_model
 
     return get_user_model().objects.create_user(
-        username="autre_freelance_dep", email="autredep@clausio.dev", password="motdepasse123"
+        username="other_freelancer_dep", email="otherdep@clausio.dev", password="Test1234pass"
     )
 
 
@@ -41,11 +37,11 @@ def other_authenticated_client(other_user):
     return client
 
 
-def _audio_file(name="reunion.mp3", size=1024, content_type="audio/mpeg"):
+def _audio_file(name="meeting.mp3", size=1024, content_type="audio/mpeg"):
     return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
 
 
-def _video_file(name="reunion.mp4", size=1024, content_type="video/mp4"):
+def _video_file(name="meeting.mp4", size=1024, content_type="video/mp4"):
     return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
 
 
@@ -147,7 +143,7 @@ class TestDepositAuthorization:
         )
 
         response = other_authenticated_client.get("/api/deposits/")
-        assert response.data["count"] == 0
+        assert len(response.data) == 0
 
     def test_transcript_and_status_are_read_only(
         self, authenticated_client, project, _mock_pipeline
@@ -164,5 +160,5 @@ class TestDepositAuthorization:
             format="multipart",
         )
         assert response.status_code == 201
-        assert response.data["status"] == "pending"  # ignore la valeur envoyee
+        assert response.data["status"] == "pending"  # ignores the submitted value
         assert response.data["transcript"] == ""

@@ -8,8 +8,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from apps.clients.models import Client, Project
 from apps.deposits.models import Deposit
 
-ANDROID_CHAT = """12/01/2026, 09:15 - Alice: Salut, on se voit toujours pour le projet ?
-12/01/2026, 09:17 - Bob: Oui ! On peut se caler a 15h
+ANDROID_CHAT = """12/01/2026, 09:15 - Alice: Hey, are we still meeting for the project?
+12/01/2026, 09:17 - Bob: Yes! Let's say 3pm
 12/01/2026, 09:22 - Alice: 00000001-AUDIO-2026-01-12-09-22-03.opus (file attached)
 12/01/2026, 09:25 - Bob: IMG-20260112-WA0001.jpg (file attached)
 """
@@ -36,7 +36,7 @@ def _mock_pipeline():
 @pytest.fixture
 def project(db, user):
     client_obj = Client.objects.create(owner=user, name="Client Acme")
-    return Project.objects.create(owner=user, client=client_obj, name="Projet Test")
+    return Project.objects.create(owner=user, client=client_obj, name="Test Project")
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def other_user(db):
     from django.contrib.auth import get_user_model
 
     return get_user_model().objects.create_user(
-        username="autre_freelance_wa", email="autrewa@clausio.dev", password="motdepasse123"
+        username="other_freelancer_wa", email="otherwa@clausio.dev", password="Test1234pass"
     )
 
 
@@ -70,7 +70,7 @@ class TestWhatsAppImport:
         audio_deposit = deposits.get(source_type=Deposit.SourceType.AUDIO)
         assert audio_deposit.file.name != ""
 
-        # Pipeline declenche pour chaque depot cree (1 texte + 1 audio)
+        # Pipeline triggered for each created deposit (1 text + 1 audio)
         assert _mock_pipeline.call_count == 2
 
     def test_reports_missing_attachments(self, authenticated_client, project):
@@ -84,7 +84,7 @@ class TestWhatsAppImport:
         assert response.data["media_deposits_count"] == 0
 
     def test_rejects_non_zip_file(self, authenticated_client, project):
-        not_a_zip = SimpleUploadedFile("chat.txt", b"pas un zip", content_type="text/plain")
+        not_a_zip = SimpleUploadedFile("chat.txt", b"not a zip", content_type="text/plain")
         response = authenticated_client.post(
             "/api/deposits/import-whatsapp/",
             {"project": project.id, "file": not_a_zip},
@@ -95,7 +95,7 @@ class TestWhatsAppImport:
 
     def test_rejects_corrupted_zip(self, authenticated_client, project):
         fake_zip = SimpleUploadedFile(
-            "export.zip", b"pas vraiment un zip", content_type="application/zip"
+            "export.zip", b"not really a zip", content_type="application/zip"
         )
         response = authenticated_client.post(
             "/api/deposits/import-whatsapp/",

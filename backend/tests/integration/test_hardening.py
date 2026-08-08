@@ -8,7 +8,7 @@ def other_user(db):
     from django.contrib.auth import get_user_model
 
     return get_user_model().objects.create_user(
-        username="autre_freelance2", email="autre2@clausio.dev", password="motdepasse123"
+        username="other_freelancer2", email="other2@clausio.dev", password="Test1234pass"
     )
 
 
@@ -39,8 +39,8 @@ class TestPhoneValidation:
     def test_two_different_owners_can_share_a_phone_number(
         self, authenticated_client, other_user
     ):
-        """Pas de collision globale : seule l'unicite PAR utilisateur compte."""
-        Client.objects.create(owner=other_user, name="Client Autre", phone_number="+213612345678")
+        """No global collision: only PER-user uniqueness matters."""
+        Client.objects.create(owner=other_user, name="Other Client", phone_number="+213612345678")
 
         response = authenticated_client.post(
             "/api/clients/", {"name": "Client A", "phone": "+213612345678"}
@@ -54,7 +54,7 @@ class TestProjectBusinessRules:
         client_obj = Client.objects.create(owner=user, name="Client A")
         response = authenticated_client.post(
             "/api/clients/projects/",
-            {"clientId": client_obj.id, "name": "Projet", "budget": "-100.00"},
+            {"clientId": client_obj.id, "name": "Project", "budget": "-100.00"},
         )
         assert response.status_code == 400
         assert "budget" in response.data
@@ -63,7 +63,7 @@ class TestProjectBusinessRules:
         client_obj = Client.objects.create(owner=user, name="Client A")
         response = authenticated_client.post(
             "/api/clients/projects/",
-            {"clientId": client_obj.id, "name": "Projet", "deadline": "2020-01-01"},
+            {"clientId": client_obj.id, "name": "Project", "deadline": "2020-01-01"},
         )
         assert response.status_code == 400
         assert "deadline" in response.data
@@ -72,7 +72,7 @@ class TestProjectBusinessRules:
 @pytest.mark.django_db
 class TestAuthThrottling:
     def test_login_gets_throttled_after_too_many_attempts(self, api_client):
-        # Le taux reel configure est "auth": "10/min" (voir REST_FRAMEWORK).
+        # The actual configured rate is "auth": "10/min" (see REST_FRAMEWORK).
         for _ in range(10):
             api_client.post("/api/auth/login/", {"email": "x@x.com", "password": "wrong"})
 
@@ -87,16 +87,16 @@ class TestEmailVerification:
             "/api/auth/register/",
             {
                 "fullName": "Test User",
-                "email": "nonverifie@clausio.dev",
-                "password": "motdepasse123",
-                "confirmPassword": "motdepasse123",
+                "email": "unverified@clausio.dev",
+                "password": "Test1234pass",
+                "confirmPassword": "Test1234pass",
             },
         )
         assert response.status_code == 201
 
         from django.contrib.auth import get_user_model
 
-        user = get_user_model().objects.get(email="nonverifie@clausio.dev")
+        user = get_user_model().objects.get(email="unverified@clausio.dev")
         assert user.email_verified is False
         assert user.email_verification_code is not None
 
@@ -107,7 +107,7 @@ class TestEmailVerification:
 
         User = get_user_model()
         user = User.objects.create_user(
-            username="averifier", email="averifier@clausio.dev", password="motdepasse123"
+            username="to_verify", email="to_verify@clausio.dev", password="Test1234pass"
         )
         code = send_verification_email(user)
 
@@ -118,7 +118,7 @@ class TestEmailVerification:
 
         user.refresh_from_db()
         assert user.email_verified is True
-        assert user.email_verification_code is None  # code consomme, non reutilisable
+        assert user.email_verification_code is None  # code consumed, cannot be reused
 
     def test_verify_email_with_wrong_code_is_rejected(self, api_client):
         from django.contrib.auth import get_user_model
@@ -127,7 +127,7 @@ class TestEmailVerification:
 
         User = get_user_model()
         user = User.objects.create_user(
-            username="fauxcode", email="fauxcode@clausio.dev", password="motdepasse123"
+            username="wrongcode", email="wrongcode@clausio.dev", password="Test1234pass"
         )
         send_verification_email(user)
 
@@ -148,10 +148,10 @@ class TestEmailVerification:
 
         User = get_user_model()
         user = User.objects.create_user(
-            username="codeexpire", email="codeexpire@clausio.dev", password="motdepasse123"
+            username="expiredcode", email="expiredcode@clausio.dev", password="Test1234pass"
         )
         code = send_verification_email(user)
-        # Simule l'expiration (5 minutes depassees)
+        # Simulate expiration (5 minutes elapsed)
         user.email_verification_code_expires_at = timezone.now() - timedelta(seconds=1)
         user.save(update_fields=["email_verification_code_expires_at"])
 
@@ -165,29 +165,29 @@ class TestEmailVerification:
 
         User = get_user_model()
         unverified = User.objects.create_user(
-            username="nonverifie", email="nonverifie2@clausio.dev", password="motdepasse123"
+            username="unverified", email="unverified2@clausio.dev", password="Test1234pass"
         )
         assert unverified.email_verified is False
 
         response = api_client.post(
-            "/api/auth/login/", {"email": unverified.email, "password": "motdepasse123"}
+            "/api/auth/login/", {"email": unverified.email, "password": "Test1234pass"}
         )
         assert response.status_code == 403
         assert response.data["code"] == "email_not_verified"
 
     def test_wrong_password_is_checked_before_verification_status(self, api_client):
-        """Ne jamais reveler le statut de verification a qui n'a pas le bon
-        mot de passe (evite de confirmer qu'un compte existe et son etat)."""
+        """Never reveal verification status to someone with the wrong
+        password (avoids confirming that an account exists and its state)."""
         from django.contrib.auth import get_user_model
 
         User = get_user_model()
         unverified = User.objects.create_user(
-            username="nonverifie3", email="nonverifie3@clausio.dev", password="motdepasse123"
+            username="unverified3", email="unverified3@clausio.dev", password="Test1234pass"
         )
         response = api_client.post(
-            "/api/auth/login/", {"email": unverified.email, "password": "mauvais_mdp"}
+            "/api/auth/login/", {"email": unverified.email, "password": "wrong_password"}
         )
-        assert response.status_code == 401  # pas 403 : le mdp est verifie en premier
+        assert response.status_code == 401  # not 403: the password is checked first
 
     def test_user_can_login_after_verifying_email(self, api_client):
         from django.contrib.auth import get_user_model
@@ -196,20 +196,20 @@ class TestEmailVerification:
 
         User = get_user_model()
         newly_registered = User.objects.create_user(
-            username="justverifie", email="justverifie@clausio.dev", password="motdepasse123"
+            username="justverified", email="justverified@clausio.dev", password="Test1234pass"
         )
         code = send_verification_email(newly_registered)
         api_client.post("/api/auth/verify-email/", {"email": newly_registered.email, "code": code})
 
         response = api_client.post(
             "/api/auth/login/",
-            {"email": newly_registered.email, "password": "motdepasse123"},
+            {"email": newly_registered.email, "password": "Test1234pass"},
         )
         assert response.status_code == 200
         assert "access" in response.data
 
     def test_oauth_accounts_are_never_blocked(self, api_client, settings):
-        """Google/GitHub verifient deja l'email eux-memes : jamais bloquant."""
+        """Google/GitHub already verify the email themselves: never blocking."""
         from unittest.mock import patch
 
         settings.GOOGLE_OAUTH_CLIENT_ID = "fake-client-id"
@@ -234,19 +234,19 @@ class TestResendVerification:
         from django.contrib.auth import get_user_model
 
         get_user_model().objects.create_user(
-            username="arenvoyer", email="arenvoyer@clausio.dev", password="motdepasse123"
+            username="toresend", email="toresend@clausio.dev", password="Test1234pass"
         )
 
         response = api_client.post(
-            "/api/auth/resend-verification/", {"email": "arenvoyer@clausio.dev"}
+            "/api/auth/resend-verification/", {"email": "toresend@clausio.dev"}
         )
         assert response.status_code == 200
         assert len(mailoutbox) == 1
 
     def test_resend_for_unknown_email_returns_generic_message(self, api_client, mailoutbox):
-        """Anti enumeration : meme reponse, meme code, qu'un compte existe ou non."""
+        """Anti enumeration: same response, same status code, whether the account exists or not."""
         response = api_client.post(
-            "/api/auth/resend-verification/", {"email": "inconnu-total@clausio.dev"}
+            "/api/auth/resend-verification/", {"email": "totally-unknown@clausio.dev"}
         )
         assert response.status_code == 200
         assert len(mailoutbox) == 0

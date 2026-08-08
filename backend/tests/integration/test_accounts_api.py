@@ -7,22 +7,22 @@ class TestRegister:
         response = api_client.post(
             "/api/auth/register/",
             {
-                "fullName": "Amine Freelance",
-                "email": "nouveau@clausio.dev",
-                "password": "motdepasse123",
-                "confirmPassword": "motdepasse123",
+                "fullName": "Amine Freelancer",
+                "email": "new@clausio.dev",
+                "password": "Test1234pass",
+                "confirmPassword": "Test1234pass",
                 "company": "Studio Test",
             },
         )
         assert response.status_code == 201
         assert "password" not in response.data
-        assert response.data["fullName"] == "Amine Freelance"
+        assert response.data["fullName"] == "Amine Freelancer"
 
         from django.contrib.auth import get_user_model
 
-        user = get_user_model().objects.get(email="nouveau@clausio.dev")
-        assert user.check_password("motdepasse123")
-        # Le username technique est genere automatiquement, jamais fourni par le frontend
+        user = get_user_model().objects.get(email="new@clausio.dev")
+        assert user.check_password("Test1234pass")
+        # The technical username is auto-generated, never provided by the frontend
         assert user.username
 
     def test_register_rejects_mismatched_passwords(self, api_client):
@@ -31,8 +31,8 @@ class TestRegister:
             {
                 "fullName": "Test User",
                 "email": "mismatch@clausio.dev",
-                "password": "motdepasse123",
-                "confirmPassword": "autrechose123",
+                "password": "Test1234pass",
+                "confirmPassword": "somethingelse123",
             },
         )
         assert response.status_code == 400
@@ -42,8 +42,8 @@ class TestRegister:
         response = api_client.post(
             "/api/auth/register/",
             {
-                "fullName": "User Faible",
-                "email": "faible@clausio.dev",
+                "fullName": "Weak User",
+                "email": "weak@clausio.dev",
                 "password": "12345678",
                 "confirmPassword": "12345678",
             },
@@ -55,10 +55,10 @@ class TestRegister:
         response = api_client.post(
             "/api/auth/register/",
             {
-                "fullName": "Autre Nom",
+                "fullName": "Other Name",
                 "email": user.email,
-                "password": "motdepasse123",
-                "confirmPassword": "motdepasse123",
+                "password": "Test1234pass",
+                "confirmPassword": "Test1234pass",
             },
         )
         assert response.status_code == 400
@@ -68,9 +68,9 @@ class TestRegister:
         response = api_client.post(
             "/api/auth/register/",
             {
-                "email": "sans-nom@clausio.dev",
-                "password": "motdepasse123",
-                "confirmPassword": "motdepasse123",
+                "email": "no-name@clausio.dev",
+                "password": "Test1234pass",
+                "confirmPassword": "Test1234pass",
             },
         )
         assert response.status_code == 400
@@ -81,7 +81,7 @@ class TestLogin:
     def test_login_with_valid_credentials_returns_tokens(self, api_client, user):
         response = api_client.post(
             "/api/auth/login/",
-            {"email": user.email, "password": "motdepasse123"},
+            {"email": user.email, "password": "Test1234pass"},
         )
         assert response.status_code == 200
         assert "access" in response.data
@@ -90,14 +90,14 @@ class TestLogin:
     def test_login_with_wrong_password_is_rejected(self, api_client, user):
         response = api_client.post(
             "/api/auth/login/",
-            {"email": user.email, "password": "mauvais_mdp"},
+            {"email": user.email, "password": "wrong_password"},
         )
         assert response.status_code == 401
 
     def test_login_with_unknown_email_is_rejected(self, api_client):
         response = api_client.post(
             "/api/auth/login/",
-            {"email": "inconnu@clausio.dev", "password": "peu-importe123"},
+            {"email": "unknown@clausio.dev", "password": "whatever123"},
         )
         assert response.status_code == 401
 
@@ -107,7 +107,7 @@ class TestTokenRefresh:
     def test_refresh_with_valid_token_returns_new_access(self, api_client, user):
         login = api_client.post(
             "/api/auth/login/",
-            {"email": user.email, "password": "motdepasse123"},
+            {"email": user.email, "password": "Test1234pass"},
         )
         refresh_token = login.data["refresh"]
 
@@ -116,7 +116,7 @@ class TestTokenRefresh:
         assert "access" in response.data
 
     def test_refresh_with_invalid_token_is_rejected(self, api_client):
-        response = api_client.post("/api/auth/refresh/", {"refresh": "token-invalide"})
+        response = api_client.post("/api/auth/refresh/", {"refresh": "invalid-token"})
         assert response.status_code == 401
 
 
@@ -132,6 +132,97 @@ class TestMe:
         assert response.data["email"] == user.email
 
     def test_authenticated_user_can_update_own_profile(self, authenticated_client):
-        response = authenticated_client.patch("/api/auth/me/", {"company": "Nouvelle Agence"})
+        response = authenticated_client.patch("/api/auth/me/", {"company": "New Agency"})
         assert response.status_code == 200
-        assert response.data["company"] == "Nouvelle Agence"
+        assert response.data["company"] == "New Agency"
+
+    def test_me_exposes_auth_provider(self, authenticated_client):
+        response = authenticated_client.get("/api/auth/me/")
+        assert response.status_code == 200
+        assert response.data["authProvider"] == "local"
+
+
+@pytest.mark.django_db
+class TestChangePassword:
+    def test_requires_authentication(self, api_client):
+        response = api_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "Test1234pass",
+                "newPassword": "NewPass1234",
+                "confirmNewPassword": "NewPass1234",
+            },
+        )
+        assert response.status_code == 401
+
+    def test_changes_password_with_correct_current_password(self, authenticated_client, user):
+        response = authenticated_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "Test1234pass",
+                "newPassword": "NewPass1234",
+                "confirmNewPassword": "NewPass1234",
+            },
+        )
+        assert response.status_code == 200
+        user.refresh_from_db()
+        assert user.check_password("NewPass1234")
+
+    def test_rejects_wrong_current_password(self, authenticated_client):
+        response = authenticated_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "wrong_password",
+                "newPassword": "NewPass1234",
+                "confirmNewPassword": "NewPass1234",
+            },
+        )
+        assert response.status_code == 400
+        assert "currentPassword" in response.data
+
+    def test_rejects_mismatched_new_passwords(self, authenticated_client):
+        response = authenticated_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "Test1234pass",
+                "newPassword": "NewPass1234",
+                "confirmNewPassword": "somethingelse123",
+            },
+        )
+        assert response.status_code == 400
+        assert "confirmNewPassword" in response.data
+
+    def test_rejects_weak_new_password(self, authenticated_client):
+        response = authenticated_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "Test1234pass",
+                "newPassword": "12345678",
+                "confirmNewPassword": "12345678",
+            },
+        )
+        assert response.status_code == 400
+        assert "newPassword" in response.data
+
+    def test_rejects_for_google_account(self, api_client):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        google_user = User.objects.create_user(
+            username="google_freelancer",
+            email="google@clausio.dev",
+            auth_provider=User.AuthProvider.GOOGLE,
+            email_verified=True,
+        )
+        api_client.force_authenticate(user=google_user)
+
+        response = api_client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "whatever",
+                "newPassword": "NewPass1234",
+                "confirmNewPassword": "NewPass1234",
+            },
+        )
+        assert response.status_code == 400
+        assert "Google" in response.data["detail"]

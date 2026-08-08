@@ -16,7 +16,7 @@ class TestForgotPassword:
 
     def test_unknown_email_returns_generic_message_no_email_sent(self, api_client, mailoutbox):
         response = api_client.post(
-            "/api/auth/forgot-password/", {"email": "inconnu-total@clausio.dev"}
+            "/api/auth/forgot-password/", {"email": "totally-unknown@clausio.dev"}
         )
         assert response.status_code == 200
         assert len(mailoutbox) == 0
@@ -47,14 +47,14 @@ class TestResetPassword:
             {
                 "email": user.email,
                 "code": code,
-                "newPassword": "nouveaumotdepasse123",
-                "confirmNewPassword": "nouveaumotdepasse123",
+                "newPassword": "newpassword123",
+                "confirmNewPassword": "newpassword123",
             },
         )
         assert response.status_code == 200
 
         user.refresh_from_db()
-        assert user.check_password("nouveaumotdepasse123")
+        assert user.check_password("newpassword123")
 
     def test_can_login_with_new_password_after_reset(self, api_client, user):
         from apps.accounts.email_verification import send_password_reset_email
@@ -65,13 +65,13 @@ class TestResetPassword:
             {
                 "email": user.email,
                 "code": code,
-                "newPassword": "nouveaumotdepasse123",
-                "confirmNewPassword": "nouveaumotdepasse123",
+                "newPassword": "newpassword123",
+                "confirmNewPassword": "newpassword123",
             },
         )
 
         response = api_client.post(
-            "/api/auth/login/", {"email": user.email, "password": "nouveaumotdepasse123"}
+            "/api/auth/login/", {"email": user.email, "password": "newpassword123"}
         )
         assert response.status_code == 200
 
@@ -81,8 +81,8 @@ class TestResetPassword:
             {
                 "email": user.email,
                 "code": "000000",
-                "newPassword": "nouveaumotdepasse123",
-                "confirmNewPassword": "nouveaumotdepasse123",
+                "newPassword": "newpassword123",
+                "confirmNewPassword": "newpassword123",
             },
         )
         assert response.status_code == 400
@@ -99,8 +99,8 @@ class TestResetPassword:
             {
                 "email": user.email,
                 "code": code,
-                "newPassword": "nouveaumotdepasse123",
-                "confirmNewPassword": "nouveaumotdepasse123",
+                "newPassword": "newpassword123",
+                "confirmNewPassword": "newpassword123",
             },
         )
         assert response.status_code == 400
@@ -114,8 +114,8 @@ class TestResetPassword:
             {
                 "email": user.email,
                 "code": code,
-                "newPassword": "nouveaumotdepasse123",
-                "confirmNewPassword": "autrechose123",
+                "newPassword": "newpassword123",
+                "confirmNewPassword": "somethingelse123",
             },
         )
         assert response.status_code == 400
@@ -144,8 +144,8 @@ class TestResetPassword:
         payload = {
             "email": user.email,
             "code": code,
-            "newPassword": "nouveaumotdepasse123",
-            "confirmNewPassword": "nouveaumotdepasse123",
+            "newPassword": "newpassword123",
+            "confirmNewPassword": "newpassword123",
         }
         first = api_client.post("/api/auth/reset-password/", payload)
         assert first.status_code == 200
@@ -158,7 +158,7 @@ class TestResetPassword:
 class TestRememberMe:
     def test_login_without_remember_me_gives_short_lived_refresh(self, api_client, user):
         response = api_client.post(
-            "/api/auth/login/", {"email": user.email, "password": "motdepasse123"}
+            "/api/auth/login/", {"email": user.email, "password": "Test1234pass"}
         )
         assert response.status_code == 200
         self._assert_refresh_lifetime_days(response.data["refresh"], expected_days=1)
@@ -166,7 +166,7 @@ class TestRememberMe:
     def test_login_with_remember_me_gives_long_lived_refresh(self, api_client, user):
         response = api_client.post(
             "/api/auth/login/",
-            {"email": user.email, "password": "motdepasse123", "rememberMe": True},
+            {"email": user.email, "password": "Test1234pass", "rememberMe": True},
         )
         assert response.status_code == 200
         self._assert_refresh_lifetime_days(response.data["refresh"], expected_days=30)

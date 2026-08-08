@@ -11,10 +11,10 @@ from apps.integrations.models import WhatsAppEvent
 
 @pytest.mark.django_db
 def test_webhook_verification_returns_challenge(api_client, settings):
-    settings.WHATSAPP_VERIFY_TOKEN = "token_de_test"
+    settings.WHATSAPP_VERIFY_TOKEN = "test_token"
     response = api_client.get(
         "/api/integrations/whatsapp/webhook/",
-        {"hub.mode": "subscribe", "hub.verify_token": "token_de_test", "hub.challenge": "1234"},
+        {"hub.mode": "subscribe", "hub.verify_token": "test_token", "hub.challenge": "1234"},
     )
     assert response.status_code == 200
     assert response.content.decode() == "1234"
@@ -22,15 +22,15 @@ def test_webhook_verification_returns_challenge(api_client, settings):
 
 @pytest.mark.django_db
 def test_webhook_verification_rejects_wrong_token(api_client, settings):
-    settings.WHATSAPP_VERIFY_TOKEN = "token_de_test"
+    settings.WHATSAPP_VERIFY_TOKEN = "test_token"
     response = api_client.get(
         "/api/integrations/whatsapp/webhook/",
-        {"hub.mode": "subscribe", "hub.verify_token": "mauvais_token", "hub.challenge": "1234"},
+        {"hub.mode": "subscribe", "hub.verify_token": "wrong_token", "hub.challenge": "1234"},
     )
     assert response.status_code == 403
 
 
-def _text_payload(phone="+213612345678", body="Bonjour, ou en est le projet ?"):
+def _text_payload(phone="+213612345678", body="Hi, how is the project going?"):
     return {
         "entry": [
             {
@@ -68,21 +68,30 @@ def _media_payload(phone="+213612345678", media_type="audio", media_id="wamid.ab
 
 @pytest.fixture
 def client_with_project(db, user):
+    # These tests exercise the webhook's message-parsing / deposit-creation
+    # logic, not billing -- give the owner a plan that includes the "Live
+    # WhatsApp webhook" feature so _plan_includes_live_webhook() doesn't
+    # short-circuit them (Starter, the default plan, does not include it;
+    # see apps/billing/plans.py and core/services/whatsapp_webhook.py).
+    from apps.billing.models import Subscription
+
+    Subscription.objects.update_or_create(user=user, defaults={"plan_id": "pro"})
+
     client_obj = Client.objects.create(
-        owner=user, name="Client WA", phone_number="+213612345678"
+        owner=user, name="WA Client", phone_number="+213612345678"
     )
-    project = Project.objects.create(owner=user, client=client_obj, name="Projet WA")
+    project = Project.objects.create(owner=user, client=client_obj, name="WA Project")
     return client_obj, project
 
 
 @pytest.fixture(autouse=True)
 def _mock_pipeline(settings):
-    # Django force DEBUG=False pendant les tests (comportement standard).
-    # Ces tests ne portent pas sur la signature -> on force un etat neutre
-    # et deterministe (secret vide + bypass dev), INDEPENDANT du vrai .env
-    # du developpeur (qui peut tres bien contenir un vrai secret Meta en ce
-    # moment). TestWebhookSignatureVerification desactive ça explicitement
-    # dans chaque test pour verifier le vrai comportement de securite.
+    # Django forces DEBUG=False during tests (standard behavior). These
+    # tests are not about signature verification -> force a neutral,
+    # deterministic state (empty secret + dev bypass), INDEPENDENT of the
+    # developer's real .env (which may well contain a real Meta secret
+    # right now). TestWebhookSignatureVerification explicitly overrides
+    # this in each test to verify the actual security behavior.
     settings.WHATSAPP_APP_SECRET = ""
     settings.DEBUG = True
     with patch("core.services.whatsapp_webhook.launch_processing_pipeline") as mock:
@@ -102,7 +111,7 @@ class TestWebhookTextMessage:
 
         deposit = Deposit.objects.get(project=project)
         assert deposit.source_type == Deposit.SourceType.WHATSAPP_LIVE
-        assert deposit.raw_text == "Bonjour, ou en est le projet ?"
+        assert deposit.raw_text == "Hi, how is the project going?"
 
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is True
@@ -116,15 +125,15 @@ class TestWebhookTextMessage:
             _text_payload(phone="+000000000000"),
             format="json",
         )
-        assert response.status_code == 200  # toujours 200 cote Meta
+        assert response.status_code == 200  # always 200 to Meta
 
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is False
         assert event.matched_client is None
-        assert "Aucun client" in event.error_reason
+        assert "No client" in event.error_reason
 
     def test_client_without_any_project_is_logged(self, api_client, user):
-        Client.objects.create(owner=user, name="Sans projet", phone_number="+213699999999")
+        Client.objects.create(owner=user, name="No project", phone_number="+213699999999")
         response = api_client.post(
             "/api/integrations/whatsapp/webhook/",
             _text_payload(phone="+213699999999"),
@@ -135,11 +144,11 @@ class TestWebhookTextMessage:
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is False
         assert event.matched_client is not None
-        assert "aucun projet" in event.error_reason.lower()
+        assert "no associated project" in event.error_reason.lower()
 
     def test_malformed_payload_does_not_crash(self, api_client):
         response = api_client.post(
-            "/api/integrations/whatsapp/webhook/", {"n_importe_quoi": True}, format="json"
+            "/api/integrations/whatsapp/webhook/", {"whatever": True}, format="json"
         )
         assert response.status_code == 200
         event = WhatsAppEvent.objects.latest("received_at")
@@ -196,14 +205,14 @@ class TestWebhookMediaMessage:
         assert response.status_code == 200
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is False
-        # Message explicite, distinct de "type non supporte" (bug corrige
-        # apres un vrai test WhatsApp ou les deux causes etaient confondues)
-        assert "echec du telechargement" in event.error_reason.lower()
+        # Explicit message, distinct from "unsupported type" (bug fixed
+        # after a real WhatsApp test where both causes were conflated)
+        assert "media download failed" in event.error_reason.lower()
 
     def test_image_message_is_acknowledged_but_not_processed(
         self, api_client, client_with_project
     ):
-        """Aucun client IA image aujourd'hui : reconnu, journalise, pas de crash."""
+        """No image AI client today: recognized, logged, no crash."""
         response = api_client.post(
             "/api/integrations/whatsapp/webhook/",
             _media_payload(media_type="image", media_id="wamid.img1"),
@@ -212,7 +221,7 @@ class TestWebhookMediaMessage:
         assert response.status_code == 200
         event = WhatsAppEvent.objects.latest("received_at")
         assert event.processed is False
-        assert "non supporte" in event.error_reason.lower()
+        assert "unsupported" in event.error_reason.lower()
 
 
 @pytest.mark.django_db
@@ -234,16 +243,16 @@ class TestWebhookSignatureVerification:
         assert response.status_code == 403
 
     def test_valid_signature_is_accepted(self, client, settings):
-        """Utilise le client Django brut (pas APIClient) pour controler
-        precisement le corps brut envoye, necessaire pour calculer la
-        signature HMAC exactement comme le fera Meta."""
+        """Uses the raw Django client (not APIClient) to precisely control
+        the raw body sent, needed to compute the HMAC signature exactly
+        the way Meta would."""
         import json
 
-        settings.WHATSAPP_APP_SECRET = "mon_secret_meta"
+        settings.WHATSAPP_APP_SECRET = "my_meta_secret"
         settings.DEBUG = False
         body = json.dumps(_text_payload()).encode()
         signature = "sha256=" + hmac.new(
-            b"mon_secret_meta", body, hashlib.sha256
+            b"my_meta_secret", body, hashlib.sha256
         ).hexdigest()
 
         response = client.post(
@@ -257,7 +266,7 @@ class TestWebhookSignatureVerification:
     def test_invalid_signature_is_rejected(self, client, settings):
         import json
 
-        settings.WHATSAPP_APP_SECRET = "mon_secret_meta"
+        settings.WHATSAPP_APP_SECRET = "my_meta_secret"
         settings.DEBUG = False
         body = json.dumps(_text_payload()).encode()
 
@@ -265,23 +274,23 @@ class TestWebhookSignatureVerification:
             "/api/integrations/whatsapp/webhook/",
             data=body,
             content_type="application/json",
-            HTTP_X_HUB_SIGNATURE_256="sha256=totalement_faux",
+            HTTP_X_HUB_SIGNATURE_256="sha256=totally_wrong",
         )
         assert response.status_code == 403
 
     def test_tampered_body_is_rejected(self, client, settings):
-        """La signature est calculee sur le corps original : si le corps
-        change en transit (attaque), la signature ne correspond plus."""
+        """The signature is computed on the original body: if the body
+        changes in transit (attack), the signature no longer matches."""
         import json
 
-        settings.WHATSAPP_APP_SECRET = "mon_secret_meta"
+        settings.WHATSAPP_APP_SECRET = "my_meta_secret"
         settings.DEBUG = False
         original_body = json.dumps(_text_payload()).encode()
         signature = "sha256=" + hmac.new(
-            b"mon_secret_meta", original_body, hashlib.sha256
+            b"my_meta_secret", original_body, hashlib.sha256
         ).hexdigest()
 
-        tampered_body = json.dumps(_text_payload(body="Message modifie")).encode()
+        tampered_body = json.dumps(_text_payload(body="Modified message")).encode()
         response = client.post(
             "/api/integrations/whatsapp/webhook/",
             data=tampered_body,
