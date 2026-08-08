@@ -5,11 +5,18 @@ from rest_framework import serializers
 
 from .models import Client, Project
 
-# Palette fixe : meme client => meme couleur a chaque appel (deterministe),
-# sans avoir a la stocker en base.
+# Deterministic color per client. No DB storage needed.
 _AVATAR_PALETTE = [
-    "#F87171", "#FB923C", "#FBBF24", "#A3E635", "#34D399",
-    "#22D3EE", "#60A5FA", "#818CF8", "#C084FC", "#F472B6",
+    "#F87171",
+    "#FB923C",
+    "#FBBF24",
+    "#A3E635",
+    "#34D399",
+    "#22D3EE",
+    "#60A5FA",
+    "#818CF8",
+    "#C084FC",
+    "#F472B6",
 ]
 
 
@@ -39,22 +46,33 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
         fields = [
-            "id", "name", "initials", "avatarColor", "company", "email", "phone",
-            "projectsCount", "projectIds", "address", "website", "notes",
-            "createdAt", "updatedAt",
+            "id",
+            "name",
+            "initials",
+            "avatarColor",
+            "company",
+            "email",
+            "phone",
+            "projectsCount",
+            "projectIds",
+            "address",
+            "website",
+            "notes",
+            "createdAt",
+            "updatedAt",
         ]
         read_only_fields = ["id"]
 
-    def get_initials(self, obj):
+    def get_initials(self, obj) -> str:
         return _initials_for(obj.name)
 
-    def get_avatarColor(self, obj):
+    def get_avatarColor(self, obj) -> str:
         return _color_for(str(obj.id) or obj.name)
 
-    def get_projectsCount(self, obj):
+    def get_projectsCount(self, obj) -> int:
         return obj.projects.count()
 
-    def get_projectIds(self, obj):
+    def get_projectIds(self, obj) -> list[int]:
         return list(obj.projects.values_list("id", flat=True))
 
     def validate(self, attrs):
@@ -66,7 +84,7 @@ class ClientSerializer(serializers.ModelSerializer):
                 qs = qs.exclude(pk=self.instance.pk)
             if qs.exists():
                 raise serializers.ValidationError(
-                    {"phone": "Un autre de tes clients utilise deja ce numero."}
+                    {"phone": "Another one of your clients already uses this number."}
                 )
         return attrs
 
@@ -96,34 +114,46 @@ class ProjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = [
-            "id", "name", "clientId", "clientName", "clientColor", "status", "progress",
-            "source", "updatedAgo", "createdAt", "updatedAt", "description", "budget",
-            "deadline", "tags",
+            "id",
+            "name",
+            "clientId",
+            "clientName",
+            "clientColor",
+            "status",
+            "progress",
+            "source",
+            "updatedAgo",
+            "createdAt",
+            "updatedAt",
+            "description",
+            "budget",
+            "deadline",
+            "tags",
         ]
-        read_only_fields = ["id", "status"]
+        # Derived from status in Project.save(). Never client-writable.
+        read_only_fields = ["id", "status", "progress"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Securite : un utilisateur ne doit pouvoir rattacher un projet
-        # qu'a l'un de ses propres clients (sinon IDOR via l'id du client).
+        # Restrict clientId to the user's own clients (prevents IDOR).
         request = self.context.get("request")
-        if request is not None:
+        if request is not None and request.user.is_authenticated:
             self.fields["clientId"].queryset = Client.objects.filter(owner=request.user)
 
-    def get_clientColor(self, obj):
+    def get_clientColor(self, obj) -> str:
         return _color_for(str(obj.client_id) or obj.client.name)
 
-    def get_updatedAgo(self, obj):
+    def get_updatedAgo(self, obj) -> str:
         return f"{timesince(obj.updated_at)} ago"
 
     def validate_budget(self, value):
         if value is not None and value < 0:
-            raise serializers.ValidationError("Le budget ne peut pas etre negatif.")
+            raise serializers.ValidationError("Budget cannot be negative.")
         return value
 
     def validate_deadline(self, value):
         from django.utils import timezone
 
         if value is not None and value < timezone.now().date():
-            raise serializers.ValidationError("La deadline ne peut pas etre dans le passe.")
+            raise serializers.ValidationError("Deadline cannot be in the past.")
         return value

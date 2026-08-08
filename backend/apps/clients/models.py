@@ -4,12 +4,12 @@ from django.db import models
 
 phone_validator = RegexValidator(
     regex=r"^\+[1-9]\d{7,14}$",
-    message="Le numero doit etre au format international E.164, ex: +213612345678",
+    message="The number must be in international E.164 format, e.g. +213612345678",
 )
 
 
 class Client(models.Model):
-    """Le client final du freelance (celui avec qui il echange pour un projet)."""
+    """The freelancer's end client (the person they exchange with for a project)."""
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="clients"
@@ -20,7 +20,7 @@ class Client(models.Model):
         max_length=20,
         blank=True,
         validators=[phone_validator],
-        help_text="Format E.164 (ex: +213612345678), pour le rattachement WhatsApp",
+        help_text="E.164 format (e.g. +213612345678), used to match WhatsApp messages",
     )
     company = models.CharField(max_length=255, blank=True)
     address = models.CharField(max_length=255, blank=True)
@@ -44,16 +44,14 @@ class Client(models.Model):
 
 
 class Project(models.Model):
-    """Un projet = un cahier des charges a produire pour un client donne."""
+    """A project = a spec document to be produced for a given client."""
 
     class Status(models.TextChoices):
-        # Valeurs identiques au type ProjectStatus du frontend (types/index.ts)
         DRAFT = "Draft", "Draft"
         PROCESSING = "Processing", "Processing"
         COMPLETED = "Completed", "Completed"
 
     class Source(models.TextChoices):
-        # Valeurs identiques au type ProjectSource du frontend (types/index.ts)
         WHATSAPP = "WhatsApp", "WhatsApp"
         MEETING_AUDIO = "Meeting Audio", "Meeting Audio"
         VIDEO = "Video", "Video"
@@ -66,6 +64,7 @@ class Project(models.Model):
     name = models.CharField(max_length=255)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.MANUAL)
+    # Derived from status on every save. Kept as a column for query filtering.
     progress = models.PositiveSmallIntegerField(default=0)
     description = models.TextField(blank=True)
     budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -76,6 +75,23 @@ class Project(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+    # Maps each status to its progress percentage. Draft is intentionally
+    # NOT 0%: creating a project (client assigned, name, source set) is
+    # already real progress -- 0% would look identical to "nothing done
+    # yet" and undersell every fresh project. Kept in sync with
+    # apps/clients/migrations/0004_recompute_project_progress.py, which
+    # must NOT be edited to match (historical migrations stay frozen) --
+    # if this mapping changes again, add a new data migration instead.
+    PROGRESS_BY_STATUS = {
+        Status.DRAFT: 25,
+        Status.PROCESSING: 70,
+        Status.COMPLETED: 100,
+    }
+
+    def save(self, *args, **kwargs):
+        self.progress = self.PROGRESS_BY_STATUS.get(self.status, self.progress)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.name} ({self.client.name})"

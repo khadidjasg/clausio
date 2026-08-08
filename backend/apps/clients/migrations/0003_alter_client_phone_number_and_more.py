@@ -16,7 +16,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='client',
             name='phone_number',
-            field=models.CharField(blank=True, help_text='Format E.164 (ex: +213612345678), pour le rattachement WhatsApp', max_length=20, validators=[django.core.validators.RegexValidator(message='Le numero doit etre au format international E.164, ex: +213612345678', regex='^\\+[1-9]\\d{7,14}$')]),
+            field=models.CharField(blank=True, help_text='E.164 format (e.g. +213612345678), for WhatsApp linking', max_length=20, validators=[django.core.validators.RegexValidator(message='Phone number must be in international E.164 format, e.g. +213612345678', regex='^\\+[1-9]\\d{7,14}$')]),
         ),
         migrations.AddConstraint(
             model_name='client',

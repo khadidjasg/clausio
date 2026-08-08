@@ -3,7 +3,7 @@ from celery import shared_task
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=30)
 def process_deposit_task(self, deposit_id: int):
-    """Tache asynchrone Celery : lance le pipeline complet pour un depot donne."""
+    """Async Celery task: runs the full pipeline for a given deposit."""
     from core.services.pipeline import run_processing_pipeline
 
     try:
