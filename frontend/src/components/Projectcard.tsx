@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { COLORS } from "../layouts/AuthLayout";
 
 export type ProjectStatus = "Completed" | "Processing" | "Draft";
@@ -73,6 +73,7 @@ const SOURCE_ICONS: Record<string, React.ReactNode> = {
 };
 
 export interface ProjectCardData {
+  id?: string;
   name: string;
   client: string;
   clientColor: string;
@@ -82,12 +83,42 @@ export interface ProjectCardData {
   updatedAgo: string;
 }
 
-const ProjectCard: React.FC<{ project: ProjectCardData }> = ({ project }) => {
+const IconEditSm = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <path d="M12 20h9" strokeLinecap="round" />
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" strokeLinejoin="round" />
+  </svg>
+);
+const IconTrashSm = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Project card with status badge, progress bar, source icon and action menu. */
+const ProjectCard: React.FC<{
+  project: ProjectCardData;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}> = ({ project, onEdit, onDelete }) => {
   const statusStyle = STATUS_STYLES[project.status];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [menuOpen]);
 
   return (
     <div
-      className="group rounded-2xl p-6 transition-all duration-300"
+      className="group rounded-2xl p-4 sm:p-5 md:p-6 transition-all duration-300"
       style={{
         background: "rgba(255,255,255,0.85)",
         backdropFilter: "blur(12px)",
@@ -251,12 +282,12 @@ const ProjectCard: React.FC<{ project: ProjectCardData }> = ({ project }) => {
         }
       `}</style>
 
-      <div className="flex items-center justify-between mb-5">
-        <div className="card-icon w-11 h-11 rounded-full flex items-center justify-center">
+      <div className="flex items-center justify-between mb-3 sm:mb-4 md:mb-5">
+        <div className="card-icon w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center">
           <IconFileText />
         </div>
         <span
-          className="status-badge inline-flex items-center gap-1.5 text-[12.5px] font-medium rounded-full px-3 py-1"
+          className="status-badge inline-flex items-center gap-1.5 text-[11px] sm:text-[12.5px] font-medium rounded-full px-2.5 sm:px-3 py-1"
           style={{ background: statusStyle.bg, color: statusStyle.text }}
         >
           <span className="status-dot w-1.5 h-1.5 rounded-full" style={{ background: statusStyle.dot }} />
@@ -264,14 +295,14 @@ const ProjectCard: React.FC<{ project: ProjectCardData }> = ({ project }) => {
         </span>
       </div>
 
-      <h3 className="card-title text-[16px] font-semibold mb-2" style={{ color: "#151f27" }}>
+      <h3 className="card-title text-[15px] sm:text-[16px] font-semibold mb-2" style={{ color: "#151f27" }}>
         {project.name}
         <span className="card-sparkle inline-block ml-1" style={{ color: COLORS.coral }}>
           <IconSparkle />
         </span>
       </h3>
 
-      <div className="flex items-center gap-2 mb-5 text-[13.5px]" style={{ color: COLORS.textMuted }}>
+      <div className="flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 md:mb-5 text-[13px] sm:text-[13.5px]" style={{ color: COLORS.textMuted }}>
         <div
           className="client-avatar w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-semibold"
           style={{ background: project.clientColor }}
@@ -286,13 +317,13 @@ const ProjectCard: React.FC<{ project: ProjectCardData }> = ({ project }) => {
         </span>
       </div>
 
-      <div className="flex items-center justify-between text-[13px] mb-2" style={{ color: COLORS.textMuted }}>
+      <div className="flex items-center justify-between text-[12.5px] sm:text-[13px] mb-2" style={{ color: COLORS.textMuted }}>
         <span className="card-progress-label">Progress</span>
         <span className="card-progress-value" style={{ color: COLORS.text }}>
           {project.progress}%
         </span>
       </div>
-      <div className="progress-bar mb-5">
+      <div className="progress-bar mb-3 sm:mb-4 md:mb-5">
         <div
           className="progress-bar-fill"
           style={{ width: `${project.progress}%` }}
@@ -300,13 +331,60 @@ const ProjectCard: React.FC<{ project: ProjectCardData }> = ({ project }) => {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="card-time inline-flex items-center gap-1.5 text-[12.5px]" style={{ color: COLORS.textMuted }}>
+        <span className="card-time inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12.5px]" style={{ color: COLORS.textMuted }}>
           <IconClock />
           {project.updatedAgo}
         </span>
-        <button className="more-btn" style={{ color: COLORS.textMuted }}>
-          <IconMore />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            className="more-btn"
+            style={{ color: COLORS.textMuted }}
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Project options"
+          >
+            <IconMore />
+          </button>
+          {menuOpen && (onEdit || onDelete) && (
+            <div
+              className="absolute right-0 bottom-9 z-10 w-36 sm:w-40 rounded-xl border py-1.5 overflow-hidden"
+              style={{
+                background: "rgba(255,255,255,0.98)",
+                backdropFilter: "blur(12px)",
+                WebkitBackdropFilter: "blur(12px)",
+                borderColor: "#E5E9EC",
+                boxShadow: "0 12px 30px rgba(0,0,0,0.12)",
+              }}
+            >
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEdit();
+                  }}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 text-[13.5px] text-left hover:bg-black/5 transition-colors"
+                  style={{ color: COLORS.text }}
+                >
+                  <IconEditSm /> Edit
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDelete();
+                  }}
+                  className="w-full flex items-center gap-2 px-4 py-2.5 text-[13.5px] text-left hover:bg-black/5 transition-colors"
+                  style={{ color: "#C0392B" }}
+                >
+                  <IconTrashSm /> Delete
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

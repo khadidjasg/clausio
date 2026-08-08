@@ -1,8 +1,6 @@
-
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { COLORS } from "../layouts/AuthLayout";
-
 
 const logoImg = "/logo.jpg";
 
@@ -58,6 +56,15 @@ const IconChevronDown = () => (
   </svg>
 );
 
+const IconMenu = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+  </svg>
+);
+
 /* ---------- Types ---------- */
 export type SidebarPage =
   | "dashboard"
@@ -88,16 +95,35 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ active }) => {
   const navigate = useNavigate();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    if (isMobileMenuOpen) {
+      document.addEventListener("keydown", onKey);
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [isMobileMenuOpen]);
 
   const isActive = (key: SidebarPage): boolean => {
     return active !== undefined && active !== "profile" && active !== "upgrade" && active === key;
   };
 
   const handleUpgradeClick = () => {
+    setIsMobileMenuOpen(false);
     navigate("/upgrade");
   };
 
   const handleNavClick = (href: string) => {
+    setIsMobileMenuOpen(false);
     navigate(href);
   };
 
@@ -201,7 +227,6 @@ const Sidebar: React.FC<SidebarProps> = ({ active }) => {
             transform: rotate(-5deg) scale(1.05);
           }
 
-          /* Mobile bottom navigation */
           .mobile-nav {
             animation: slideUp 0.3s ease-out;
           }
@@ -336,60 +361,109 @@ const Sidebar: React.FC<SidebarProps> = ({ active }) => {
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation - 3 columns (visible sur mobile uniquement) */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t mobile-nav" style={{ borderColor: "rgba(233,237,240,0.4)" }}>
-        {/* Ligne 1: 3 premiers items */}
-        <div className="grid grid-cols-3 gap-1 px-2 py-2 max-w-md mx-auto">
-          {NAV_ITEMS.slice(0, 3).map((item) => {
-            const isActiveItem = isActive(item.key);
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNavClick(item.href);
-                }}
-                className={`mobile-nav-item ${isActiveItem ? "active" : ""}`}
+      {/* Mobile FAB + Bottom Sheet */}
+      <div className="lg:hidden">
+        {/* Floating Action Button */}
+        <button
+          onClick={() => setIsMobileMenuOpen(true)}
+          className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl transition-transform active:scale-95"
+          style={{
+            background: `linear-gradient(135deg, ${COLORS.coral}, ${COLORS.primary})`,
+            boxShadow: `0 8px 32px ${COLORS.coral}40`,
+          }}
+          aria-label="Open navigation"
+        >
+          <IconMenu />
+        </button>
+
+        {/* Backdrop */}
+        {isMobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm transition-opacity"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+        )}
+
+        {/* Bottom Sheet */}
+        <div
+          className={`fixed left-0 right-0 z-50 rounded-t-[2rem] p-6 pb-8 transition-transform duration-300 ease-out ${
+            isMobileMenuOpen ? "translate-y-0" : "translate-y-full"
+          }`}
+          style={{
+            bottom: 0,
+            background: "rgba(255,255,255,0.98)",
+            backdropFilter: "blur(20px)",
+            WebkitBackdropFilter: "blur(20px)",
+            boxShadow: "0 -10px 60px rgba(0,0,0,0.12)",
+            maxHeight: "85vh",
+            overflowY: "auto",
+          }}
+        >
+          {/* Handle */}
+          <div className="flex justify-center mb-6">
+            <div className="w-12 h-1.5 rounded-full" style={{ background: "#E5E9EC" }} />
+          </div>
+
+          {/* Header */}
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3
+                className="text-lg font-semibold"
+                style={{ color: COLORS.dark, fontFamily: "'Georgia', 'Times New Roman', serif", fontStyle: "italic" }}
               >
-                <span style={{ color: isActiveItem ? COLORS.primary : COLORS.textMuted }}>
-                  {item.icon}
-                </span>
-                <span className="nav-label">{item.label}</span>
-              </a>
-            );
-          })}
-        </div>
-        {/* Ligne 2: 3 derniers items */}
-        <div className="grid grid-cols-3 gap-1 px-2 pb-2 max-w-md mx-auto">
-          {NAV_ITEMS.slice(3, 6).map((item) => {
-            const isActiveItem = isActive(item.key);
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNavClick(item.href);
-                }}
-                className={`mobile-nav-item ${isActiveItem ? "active" : ""}`}
-              >
-                <span style={{ color: isActiveItem ? COLORS.primary : COLORS.textMuted }}>
-                  {item.icon}
-                </span>
-                <span className="nav-label">{item.label}</span>
-              </a>
-            );
-          })}
-        </div>
-        {/* Pro Plan button on mobile */}
-        <div className="px-2 pb-3 max-w-md mx-auto">
+                Navigation
+              </h3>
+              <p className="text-xs mt-0.5" style={{ color: COLORS.textMuted }}>
+                Where to next?
+              </p>
+            </div>
+            <button
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/5 transition-colors"
+              style={{ color: COLORS.textMuted }}
+              aria-label="Close"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M18 6L6 18" strokeLinecap="round" />
+                <path d="M6 6l12 12" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Grid */}
+          <div className="grid grid-cols-3 gap-3">
+            {NAV_ITEMS.map((item) => {
+              const activeItem = isActive(item.key);
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => handleNavClick(item.href)}
+                  className="flex flex-col items-center gap-2.5 p-3.5 rounded-2xl transition-all active:scale-95"
+                  style={{
+                    background: activeItem ? `${COLORS.primary}10` : "#F8FAFC",
+                    border: activeItem ? `1.5px solid ${COLORS.primary}25` : "1.5px solid transparent",
+                    color: activeItem ? COLORS.primary : COLORS.textMuted,
+                  }}
+                >
+                  <span className="transition-transform">{item.icon}</span>
+                  <span
+                    className="text-[11px] font-medium leading-tight text-center"
+                    style={{ color: activeItem ? COLORS.dark : COLORS.textMuted }}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Upgrade */}
           <button
             onClick={handleUpgradeClick}
-            className="w-full py-2 rounded-xl text-white text-xs font-semibold transition-all"
+            className="w-full mt-6 py-3.5 rounded-xl text-white text-sm font-semibold transition-all active:scale-[0.98]"
             style={{
               background: `linear-gradient(135deg, ${COLORS.dark}, ${COLORS.primary})`,
-              boxShadow: `0 4px 16px ${COLORS.primary}25`,
+              boxShadow: `0 4px 20px ${COLORS.primary}30`,
             }}
           >
             ✦ Upgrade to Pro

@@ -1,9 +1,8 @@
-// components/Navbar.tsx
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Button from "./Button";
 
-
+// eslint-disable-next-line react-refresh/only-export-components
 export const COLORS = {
   bg: "#F8FAFC",
   primary: "#4F84A9",
@@ -33,12 +32,11 @@ export interface NavbarProps {
 }
 
 const Navbar: React.FC<NavbarProps> = ({
-                                         logo = "/logo.jpg", // 💡 تم وضع المسار المباشر للملف من مجلد public
+                                         logo = "/logo.jpg",
                                          navLinks = [
                                            { label: "Features", href: "#features" },
                                            { label: "How it Works", href: "#how-it-works" },
                                            { label: "Pricing", href: "#pricing" },
-                                           { label: "Contact", href: "#contact-footer" },
                                          ],
                                          showAuthButtons = true,
                                          onSignIn,
@@ -46,71 +44,166 @@ const Navbar: React.FC<NavbarProps> = ({
                                          className = "",
                                          transparent = false,
                                        }) => {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target as Node)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isMobileMenuOpen]);
+
   return (
     <header
       className={`sticky top-0 z-50 border-b ${
         transparent ? "bg-transparent" : "glass"
       } ${className}`}
       style={{
-        borderColor: "rgba(159,176,188,0.25)",
-        background: transparent ? "transparent" : "rgba(255,255,255,0.55)",
-        backdropFilter: transparent ? "none" : "blur(16px)",
-        WebkitBackdropFilter: transparent ? "none" : "blur(16px)",
+        borderColor: transparent ? "transparent" : "rgba(159,176,188,0.18)",
+        background: transparent ? "transparent" : "rgba(255,255,255,0.72)",
+        backdropFilter: transparent ? "none" : "blur(20px) saturate(180%)",
+        WebkitBackdropFilter: transparent ? "none" : "blur(20px) saturate(180%)",
+        boxShadow: transparent ? "none" : "0 4px 30px rgba(44,74,94,0.04)",
       }}
     >
-      <div className="max-w-7xl mx-auto px-6 lg:px-10 h-20 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between relative">
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-2.5 sm:gap-3 group">
           <img
             src={logo}
             alt="Clausio logo"
-            className="w-14 h-14 rounded-full object-cover shadow-sm hover:scale-105 transition-transform duration-300"
+            className="w-10 h-10 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-full object-cover transition-all duration-500 group-hover:scale-105 group-hover:shadow-lg"
+            style={{
+              boxShadow: `0 2px 12px ${COLORS.primary}18`,
+            }}
           />
           <span
-            className="font-serif text-xl font-semibold hidden sm:block"
-            style={{ color: COLORS.text }}
+            className="font-serif text-lg sm:text-xl font-semibold hidden sm:block tracking-tight"
+            style={{ color: COLORS.dark }}
           >
             Clausio
           </span>
         </Link>
 
-        {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-9">
+        {/* Desktop Navigation */}
+        <nav className="hidden md:flex items-center gap-6 lg:gap-9">
           {navLinks.map((link) => (
             <a
               key={link.label}
               href={link.href}
               onClick={link.onClick}
-              className="text-[15px] transition-colors duration-200 relative group"
+              className="relative text-[13px] lg:text-[14px] font-medium tracking-wide transition-colors duration-300 py-1.5"
               style={{ color: COLORS.textMuted }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = COLORS.text)}
+              onMouseEnter={(e) => (e.currentTarget.style.color = COLORS.dark)}
               onMouseLeave={(e) => (e.currentTarget.style.color = COLORS.textMuted)}
             >
               {link.label}
               <span
-                className="absolute bottom-0 left-0 w-0 h-0.5 transition-all duration-300 group-hover:w-full"
-                style={{ background: COLORS.primary }}
+                className="absolute bottom-0 left-1/2 -translate-x-1/2 h-[2px] w-0 rounded-full transition-all duration-300 ease-out group-hover:w-full"
+                style={{ background: `linear-gradient(90deg, ${COLORS.primary}, ${COLORS.coral})` }}
               />
             </a>
           ))}
         </nav>
 
-        {/* Auth Buttons */}
+        {/* Desktop Auth Buttons */}
         {showAuthButtons && (
-          <div className="flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2 sm:gap-3">
             <Link to="/signin">
-              <Button variant="outline" size="sm" className="btn-pop" onClick={onSignIn}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-[#d0d8de] hover:border-[#b0bcc4] hover:bg-[#f4f7f9] transition-all duration-300 shadow-sm hover:shadow-md"
+                onClick={onSignIn}
+              >
                 Sign In
               </Button>
             </Link>
             <Link to="/signup">
-              <Button variant="primary" size="sm" className="btn-pop" onClick={onSignUp}>
+              <Button
+                variant="primary"
+                size="sm"
+                className="shadow-md shadow-[#4F84A9]/20 hover:shadow-lg hover:shadow-[#4F84A9]/30 transition-all duration-300"
+                onClick={onSignUp}
+              >
                 Sign Up
               </Button>
             </Link>
           </div>
         )}
+
+        {/* Mobile Burger */}
+        <button
+          className="md:hidden flex flex-col items-center justify-center w-10 h-10 rounded-full hover:bg-black/5 transition-colors"
+          onClick={() => setIsMobileMenuOpen((v) => !v)}
+          aria-label="Toggle menu"
+        >
+          <span
+            className={`block w-5 h-0.5 rounded-full transition-all duration-300 ${isMobileMenuOpen ? "rotate-45 translate-y-[5px]" : ""}`}
+            style={{ background: COLORS.dark }}
+          />
+          <span
+            className={`block w-5 h-0.5 rounded-full my-1 transition-all duration-300 ${isMobileMenuOpen ? "opacity-0" : ""}`}
+            style={{ background: COLORS.dark }}
+          />
+          <span
+            className={`block w-5 h-0.5 rounded-full transition-all duration-300 ${isMobileMenuOpen ? "-rotate-45 -translate-y-[5px]" : ""}`}
+            style={{ background: COLORS.dark }}
+          />
+        </button>
       </div>
+
+      {/* Mobile Menu Dropdown */}
+      {isMobileMenuOpen && (
+        <div
+          ref={mobileMenuRef}
+          className="md:hidden absolute top-full left-0 right-0 border-b shadow-lg"
+          style={{
+            background: "rgba(255,255,255,0.97)",
+            backdropFilter: "blur(20px)",
+            WebkitBackdropFilter: "blur(20px)",
+            borderColor: "rgba(233,237,240,0.5)",
+          }}
+        >
+          <nav className="flex flex-col px-4 py-3 gap-1">
+            {navLinks.map((link) => (
+              <a
+                key={link.label}
+                href={link.href}
+                onClick={(e) => {
+                  setIsMobileMenuOpen(false);
+                  link.onClick?.(e);
+                }}
+                className="block px-3 py-2.5 rounded-xl text-[15px] font-medium transition-colors"
+                style={{ color: COLORS.textMuted }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = COLORS.dark)}
+                onMouseLeave={(e) => (e.currentTarget.style.color = COLORS.textMuted)}
+              >
+                {link.label}
+              </a>
+            ))}
+            {showAuthButtons && (
+              <div className="flex flex-col gap-2 mt-2 pt-2 border-t" style={{ borderColor: "#E5E9EC" }}>
+                <Link to="/signin" onClick={() => setIsMobileMenuOpen(false)}>
+                  <Button variant="outline" size="md" className="w-full" onClick={onSignIn}>
+                    Sign In
+                  </Button>
+                </Link>
+                <Link to="/signup" onClick={() => setIsMobileMenuOpen(false)}>
+                  <Button variant="primary" size="md" className="w-full" onClick={onSignUp}>
+                    Sign Up
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </nav>
+        </div>
+      )}
     </header>
   );
 };

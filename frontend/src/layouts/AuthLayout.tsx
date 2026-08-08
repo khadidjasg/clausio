@@ -1,11 +1,8 @@
-// layouts/AuthLayout.tsx
 import React, { useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import Navbar from "../components/Navbar";
 
+const logoImg = "/logo.png";
 
-const logoImg = "/logo.jpg";
-
+// eslint-disable-next-line react-refresh/only-export-components
 export const COLORS = {
   bg: "#F8FAFC",
   primary: "#4F84A9",
@@ -18,7 +15,7 @@ export const COLORS = {
   dark: "#2c4a5e",
 };
 
-/* ---------- Icônes ---------- */
+/* ---------- Icons ---------- */
 export const IconMail = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={COLORS.textMuted} strokeWidth="1.8">
     <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -72,7 +69,7 @@ export const IconGithub = () => (
   </svg>
 );
 
-/* ---------- Icônes pour le panneau gauche ---------- */
+/* ---------- Icons for the left panel ---------- */
 const IconChatSm = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="white">
     <path d="M12 2C6.5 2 2 6 2 11c0 2.4 1 4.6 2.7 6.2L4 22l4.8-1.5c1 .3 2.1.5 3.2.5 5.5 0 10-4 10-9s-4.5-10-10-10z" />
@@ -91,7 +88,7 @@ const IconSparklesSm = () => (
   </svg>
 );
 
-/* ---------- Inputs / Boutons réutilisables ---------- */
+/* ---------- Reusable Inputs / Buttons ---------- */
 
 export const AuthInput: React.FC<{
   icon: React.ReactNode;
@@ -145,9 +142,14 @@ export const AuthSocialButton: React.FC<{
   label: string;
   icon: React.ReactNode;
   dark?: boolean;
-}> = ({ label, icon, dark }) => (
+  onClick?: () => void;
+  disabled?: boolean;
+}> = ({ label, icon, dark, onClick, disabled }) => (
   <button
-    className="w-full py-3 rounded-xl font-medium flex items-center justify-center gap-2 border transition-transform hover:scale-[1.01] active:scale-[0.99]"
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    className="w-full py-3 rounded-xl font-medium flex items-center justify-center gap-2 border transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
     style={{
       background: dark ? COLORS.dark : "white",
       color: dark ? "white" : COLORS.text,
@@ -158,7 +160,7 @@ export const AuthSocialButton: React.FC<{
   </button>
 );
 
-/* ---------- Panneau Gauche (Illustration) ---------- */
+/* ---------- Left Illustration Panel ---------- */
 const AuthVisualPanel: React.FC = () => {
   return (
     <div
@@ -216,7 +218,7 @@ const AuthVisualPanel: React.FC = () => {
         }
       `}</style>
 
-      {/* Particules décoratives */}
+      {/* Decorative particles */}
       {[
         { top: "6%", left: "58%", size: 6, color: COLORS.coral, delay: "0s" },
         { top: "14%", left: "10%", size: 5, color: COLORS.sand, delay: ".4s" },
@@ -240,7 +242,7 @@ const AuthVisualPanel: React.FC = () => {
         />
       ))}
 
-      {/* Mockups flottants */}
+      {/* Floating mockup illustrations */}
       <div className="relative z-10 flex-1 flex items-center justify-center">
         <div className="relative w-full max-w-sm h-64">
           <div
@@ -301,7 +303,7 @@ const AuthVisualPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Texte bas */}
+      {/* Bottom text */}
       <div className="relative z-10 max-w-sm">
         <h2 className="cursive-auth-title text-3xl leading-tight" style={{ color: "#151f27" }}>
           From{" "}
@@ -317,7 +319,7 @@ const AuthVisualPanel: React.FC = () => {
   );
 };
 
-/* ---------- Wrapper de page avec Navbar et 2 colonnes ---------- */
+/* ---------- Page wrapper: logo header + 2-column layout, full-viewport, no navbar ---------- */
 export const AuthShellWithNavbar: React.FC<{
   active: "signin" | "signup";
   onToggle?: (mode: "signin" | "signup") => void;
@@ -327,8 +329,6 @@ export const AuthShellWithNavbar: React.FC<{
   subtitle?: string;
 }> = ({ active, onToggle, children, logoSrc, title, subtitle }) => {
   const [loaded, setLoaded] = useState(false);
-  const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
     const t = requestAnimationFrame(() => setLoaded(true));
@@ -341,45 +341,32 @@ export const AuthShellWithNavbar: React.FC<{
       ? "Sign in to continue managing your AI-generated project specifications."
       : "Start transforming client conversations into professional project specifications.";
 
-  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
-    e.preventDefault();
-    const targetId = href.replace('#', '');
-
-    if (location.pathname === '/') {
-      const element = document.getElementById(targetId);
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    } else {
-      navigate(`/${href}`);
-    }
-  };
-
-  const navLinks = [
-    { label: "Features", href: "#features", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#features") },
-    { label: "How it Works", href: "#how-it-works", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#how-it-works") },
-    { label: "Pricing", href: "#pricing", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#pricing") },
-    { label: "Contact", href: "#contact-footer", onClick: (e: React.MouseEvent<HTMLAnchorElement>) => handleNavClick(e, "#contact-footer") },
-  ];
-
   return (
     <div
-      className="min-h-screen font-sans"
+      className="min-h-screen w-full font-sans flex flex-col"
       style={{
         backgroundColor: COLORS.bg,
         backgroundImage: `radial-gradient(55% 45% at 12% 8%, ${COLORS.primary}26 0%, rgba(255,255,255,0) 60%), radial-gradient(50% 40% at 90% 15%, ${COLORS.coral}26 0%, rgba(255,255,255,0) 60%), radial-gradient(60% 50% at 100% 60%, ${COLORS.sand}26 0%, rgba(255,255,255,0) 55%), radial-gradient(50% 45% at 0% 90%, ${COLORS.secondary}26 0%, rgba(255,255,255,0) 60%)`,
-        backgroundAttachment: "fixed",
       }}
     >
-      <Navbar
-        logo={logoSrc || logoImg}
-        navLinks={navLinks}
-        showAuthButtons={false}
-        transparent={true}
-      />
+      {/* Minimal brand header replacing the marketing navbar on auth pages */}
+      <div className="flex-shrink-0 flex items-center justify-center gap-2.5 pt-4 pb-2 sm:pt-6 sm:pb-3">
+        <img
+          src={logoSrc || logoImg}
+          alt="Clausio logo"
+          className="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover"
+          style={{ boxShadow: `0 2px 12px ${COLORS.primary}18` }}
+        />
+        <span
+          className="font-serif text-lg sm:text-xl font-semibold tracking-tight"
+          style={{ color: COLORS.dark }}
+        >
+          Clausio
+        </span>
+      </div>
 
-      <div className="flex items-center justify-center min-h-[calc(100vh-80px)] p-4 lg:p-6">
-        <div className="w-full max-w-6xl h-[640px] grid lg:grid-cols-2 gap-6">
+      <div className="flex-1 flex items-center justify-center p-3 sm:p-4 lg:p-6">
+        <div className="w-full max-w-6xl grid lg:grid-cols-2 gap-4 lg:gap-6 lg:items-stretch">
           <AuthVisualPanel />
 
           <div
@@ -390,40 +377,45 @@ export const AuthShellWithNavbar: React.FC<{
               transition: "opacity .6s ease, transform .6s ease",
             }}
           >
-            <div className="w-full max-w-md">
-              <div className="flex justify-center mb-6">
-                <div
-                  className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-full p-1 shadow-lg border"
-                  style={{ borderColor: "#E5E9EC" }}
-                >
-                  <button
-                    onClick={() => onToggle?.("signin")}
-                    className="px-6 py-2 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105"
-                    style={{
-                      background: active === "signin" ? COLORS.coral : "transparent",
-                      color: active === "signin" ? "white" : COLORS.textMuted,
-                      boxShadow: active === "signin" ? "0 4px 12px -4px rgba(249,135,130,0.4)" : "none",
-                    }}
+            <div className="w-full max-w-md py-1">
+              {/* Sign In/Sign Up toggle pill — only for actual auth pages passing
+                  `onToggle`. Shells reused without it (e.g. Onboarding) skip the
+                  pill to avoid implying the user isn't signed in. */}
+              {onToggle && (
+                <div className="flex justify-center mb-4 sm:mb-6">
+                  <div
+                    className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-full p-1 shadow-lg border"
+                    style={{ borderColor: "#E5E9EC" }}
                   >
-                    ✦ Sign In
-                  </button>
-                  <button
-                    onClick={() => onToggle?.("signup")}
-                    className="px-6 py-2 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105"
-                    style={{
-                      background: active === "signup" ? COLORS.coral : "transparent",
-                      color: active === "signup" ? "white" : COLORS.textMuted,
-                      boxShadow: active === "signup" ? "0 4px 12px -4px rgba(249,135,130,0.4)" : "none",
-                    }}
-                  >
-                    ✦ Sign Up
-                  </button>
+                    <button
+                      onClick={() => onToggle("signin")}
+                      className="px-6 py-2 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105"
+                      style={{
+                        background: active === "signin" ? COLORS.coral : "transparent",
+                        color: active === "signin" ? "white" : COLORS.textMuted,
+                        boxShadow: active === "signin" ? "0 4px 12px -4px rgba(249,135,130,0.4)" : "none",
+                      }}
+                    >
+                      ✦ Sign In
+                    </button>
+                    <button
+                      onClick={() => onToggle("signup")}
+                      className="px-6 py-2 rounded-full text-sm font-medium transition-all duration-200 hover:scale-105"
+                      style={{
+                        background: active === "signup" ? COLORS.coral : "transparent",
+                        color: active === "signup" ? "white" : COLORS.textMuted,
+                        boxShadow: active === "signup" ? "0 4px 12px -4px rgba(249,135,130,0.4)" : "none",
+                      }}
+                    >
+                      ✦ Sign Up
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Carte du formulaire */}
+              {/* Form Card */}
               <div
-                className="rounded-3xl p-9 shadow-xl"
+                className="rounded-3xl p-5 sm:p-7 lg:p-8 shadow-xl"
                 style={{
                   background: "rgba(255,255,255,0.85)",
                   border: "1px solid rgba(255,255,255,0.6)",
@@ -431,7 +423,7 @@ export const AuthShellWithNavbar: React.FC<{
                   WebkitBackdropFilter: "blur(16px)",
                 }}
               >
-                <h1 className="font-serif text-2xl cursive-auth-title" style={{ color: "#151f27" }}>
+                <h1 className="font-serif text-xl sm:text-2xl cursive-auth-title" style={{ color: "#151f27" }}>
                   {title || defaultTitle}
                 </h1>
                 <p className="mt-2 text-[15px] leading-relaxed" style={{ color: COLORS.textMuted }}>

@@ -1,4 +1,3 @@
-// components/Pagebanner.tsx
 import React from "react";
 import { COLORS } from "../layouts/AuthLayout";
 
@@ -10,6 +9,7 @@ interface PageBannerProps {
   action?: React.ReactNode;
 }
 
+/** Reusable page header with optional badge, title, subtitle and action slot. */
 const PageBanner: React.FC<PageBannerProps> = ({
                                                  badgeIcon,
                                                  badgeLabel,
@@ -18,10 +18,10 @@ const PageBanner: React.FC<PageBannerProps> = ({
                                                  action,
                                                }) => {
   return (
-    <div className="mb-6">
+    <div className="mb-4 sm:mb-6">
       {badgeLabel && (
         <div
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold mb-3"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold mb-2 sm:mb-3"
           style={{ background: `${COLORS.primary}12`, color: COLORS.primary }}
         >
           {badgeIcon}
@@ -29,9 +29,9 @@ const PageBanner: React.FC<PageBannerProps> = ({
         </div>
       )}
 
-      <div className="flex items-start justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold" style={{ color: COLORS.dark }}>
+      <div className="flex items-start justify-between flex-wrap gap-3 sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold" style={{ color: COLORS.dark }}>
             {title}
           </h1>
           {subtitle && (
