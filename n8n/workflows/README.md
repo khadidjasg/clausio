@@ -1,10 +1,10 @@
-# Workflows n8n
+# n8n Workflows
 
-Ce dossier contient les exports JSON des scenarios n8n (a exporter depuis l'interface n8n : Workflow > Download).
+This folder contains the JSON exports of n8n workflows (export from the n8n interface: Workflow > Download).
 
-Usage prevu pour n8n dans ce projet : integrations externes optionnelles, pas le pipeline IA principal (qui vit dans `backend/core/services/`).
+Intended use of n8n in this project: optional external integrations, not the main AI pipeline (which lives in `backend/core/services/`).
 
-Exemples de scenarios a construire :
-- Notification Slack quand un cahier des charges est genere
-- Export automatique vers Notion
-- Rappel email au freelance si un depot reste en erreur plus de 24h
+Example workflows to build:
+- Slack notification when a project specification is generated
+- Automatic export to Notion
+- Email reminder to the freelancer if a deposit stays in an error state for more than 24h
