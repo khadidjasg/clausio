@@ -1,15 +1,15 @@
 """
-Verification d'email par code a 6 chiffres (au lieu d'un lien clique).
+Email verification via a 6-digit code (instead of a clickable link).
 
-Choix assume : un code tape par l'utilisateur est plus robuste qu'un lien
-cliquable en production -- pas d'URL frontend a coder en dur cote backend,
-pas de risque que des scanners d'email (antivirus, Outlook Safe Links)
-invalident le lien avant que l'utilisateur ne clique dessus.
+Deliberate choice: a code typed in by the user is more robust than a
+clickable link in production -- no frontend URL to hardcode server-side,
+no risk of email scanners (antivirus, Outlook Safe Links) invalidating
+the link before the user clicks it.
 
-Le login est BLOQUE (403, code "email_not_verified") tant que l'email n'est
-pas confirme pour les comptes crees via email/mot de passe. Les comptes
-Google/GitHub sont exemptes : ces fournisseurs verifient deja l'email eux-
-memes avant de nous le transmettre.
+Login is BLOCKED (403, code "email_not_verified") until the email is
+confirmed for accounts created via email/password. Google/GitHub accounts
+are exempt: those providers already verify the email themselves before
+passing it to us.
 """
 
 import secrets
@@ -22,8 +22,8 @@ CODE_VALIDITY = timedelta(minutes=5)
 
 
 def _generate_code() -> str:
-    # secrets (pas random) : generateur cryptographiquement sur, essentiel
-    # puisque ce code protege un acces (meme si la fenetre est courte).
+    # secrets (not random): cryptographically secure generator, essential
+    # since this code protects access (even with a short validity window).
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
@@ -33,15 +33,15 @@ def send_verification_email(user):
     user.email_verification_code_expires_at = timezone.now() + CODE_VALIDITY
     user.save(update_fields=["email_verification_code", "email_verification_code_expires_at"])
 
-    # En dev, EMAIL_BACKEND = console : le code s'affiche dans les logs
-    # docker compose logs backend, pas de vrai envoi tant que le SMTP n'est
-    # pas configure en prod (voir EMAIL_BACKEND dans settings/base.py).
+    # In dev, EMAIL_BACKEND = console: the code appears in the
+    # docker compose logs backend logs, no real send until SMTP is
+    # configured in production (see EMAIL_BACKEND in settings/base.py).
     send_mail(
-        subject="Ton code de verification - Clausio",
+        subject="Your verification code - Clausio",
         message=(
-            f"Bienvenue sur Clausio !\n\n"
-            f"Ton code de verification : {code}\n"
-            f"Valable 5 minutes."
+            f"Welcome to Clausio!\n\n"
+            f"Your verification code: {code}\n"
+            f"Valid for 5 minutes."
         ),
         from_email=None,
         recipient_list=[user.email],
@@ -81,6 +81,64 @@ def verify_code(email: str, code: str):
     return user
 
 
+def send_email_change_verification(user, new_email: str) -> str:
+    """Starts an email change: stores the requested address as `pending_email`
+    and sends the code THERE (not to the current address) -- this doubles as
+    proof the user actually owns the new inbox. `user.email` is untouched
+    until `confirm_email_change` succeeds."""
+    code = _generate_code()
+    user.pending_email = new_email
+    user.pending_email_code = code
+    user.pending_email_code_expires_at = timezone.now() + CODE_VALIDITY
+    user.save(
+        update_fields=["pending_email", "pending_email_code", "pending_email_code_expires_at"]
+    )
+
+    send_mail(
+        subject="Confirm your new email - Clausio",
+        message=(
+            f"You asked to change your Clausio account email to {new_email}.\n\n"
+            f"Your verification code: {code}\n"
+            f"Valid for 5 minutes. If you didn't request this, you can ignore this email."
+        ),
+        from_email=None,
+        recipient_list=[new_email],
+        fail_silently=True,
+    )
+    return code
+
+
+def confirm_email_change(user, code: str) -> bool:
+    """Applies the pending email change if `code` matches and hasn't expired.
+    Returns False (without raising) on any mismatch/expiry/absence -- callers
+    turn that into a 400 response."""
+    if not user.pending_email or not user.pending_email_code or not code:
+        return False
+    if user.pending_email_code != code:
+        return False
+    if user.pending_email_code_expires_at is None:
+        return False
+    if timezone.now() > user.pending_email_code_expires_at:
+        return False
+
+    user.email = user.pending_email
+    # `username` is an internal, auto-generated technical field (see
+    # _generate_unique_username) that login never uses -- login always looks
+    # up by `email__iexact`. Deliberately left untouched here.
+    user.pending_email = None
+    user.pending_email_code = None
+    user.pending_email_code_expires_at = None
+    user.save(
+        update_fields=[
+            "email",
+            "pending_email",
+            "pending_email_code",
+            "pending_email_code_expires_at",
+        ]
+    )
+    return True
+
+
 def send_password_reset_email(user):
     code = _generate_code()
     user.password_reset_code = code
@@ -88,11 +146,11 @@ def send_password_reset_email(user):
     user.save(update_fields=["password_reset_code", "password_reset_code_expires_at"])
 
     send_mail(
-        subject="Reinitialisation de mot de passe - Clausio",
+        subject="Password reset - Clausio",
         message=(
-            f"Tu as demande a reinitialiser ton mot de passe.\n\n"
-            f"Ton code : {code}\n"
-            f"Valable 5 minutes. Si tu n'es pas a l'origine de cette demande, ignore cet email."
+            f"You requested to reset your password.\n\n"
+            f"Your code: {code}\n"
+            f"Valid for 5 minutes. If you did not request this, ignore this email."
         ),
         from_email=None,
         recipient_list=[user.email],
@@ -102,9 +160,9 @@ def send_password_reset_email(user):
 
 
 def verify_password_reset_code(email: str, code: str):
-    """Retourne l'utilisateur si le code est valide, SANS consommer le code
-    (la consommation se fait explicitement apres avoir change le mot de passe,
-    voir reset_password ci-dessous) ni marquer quoi que ce soit d'autre."""
+    """Returns the user if the code is valid, WITHOUT consuming the code
+    (consumption happens explicitly after the password has been changed,
+    see reset_password below) or marking anything else."""
     from django.contrib.auth import get_user_model
 
     User = get_user_model()

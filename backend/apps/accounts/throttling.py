@@ -2,7 +2,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 
 class AuthRateThrottle(AnonRateThrottle):
-    """Limite le nombre de tentatives register/login/oauth par IP.
-    Empeche le brute-force sur les mots de passe et le spam de comptes."""
+    """Limits the number of register/login/oauth attempts per IP.
+    Prevents password brute-forcing and account spam."""
 
     scope = "auth"
