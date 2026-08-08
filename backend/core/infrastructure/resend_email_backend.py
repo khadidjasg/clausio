@@ -1,14 +1,11 @@
 """
-Backend d'envoi d'email reel via l'API HTTP de Resend.
+Resend HTTP API email backend.
 
-Pourquoi une API HTTP plutot que du SMTP classique : Render (et beaucoup de
-plateformes gratuites) bloquent le trafic SMTP sortant (port 25/587), mais
-jamais le HTTPS normal. Resend expose une API REST simple sur HTTPS, donc ce
-backend fonctionnera aussi bien en local qu'une fois deploye, sans changement.
+Why HTTP over SMTP: many platforms block outbound SMTP (ports 25/587)
+but allow HTTPS. Resend's REST API works identically locally and deployed.
 
-Activation : mettre EMAIL_BACKEND=core.infrastructure.resend_email_backend.ResendEmailBackend
-et RESEND_API_KEY=re_... dans le .env. Sans cle configuree, aucun envoi n'a
-lieu (fail_silently gere l'absence de cle proprement, comme un flag de secours).
+Activation: set EMAIL_BACKEND to this module and RESEND_API_KEY in .env.
+With no key, fail_silently returns 0 (safe fallback for dev).
 """
 
 import requests
@@ -27,8 +24,8 @@ class ResendEmailBackend(BaseEmailBackend):
         if not api_key:
             if not self.fail_silently:
                 raise ValueError(
-                    "RESEND_API_KEY manquant : impossible d'envoyer un email reel. "
-                    "Ajoute-le dans .env ou repasse EMAIL_BACKEND en console pour le dev."
+                    "RESEND_API_KEY is missing. Add it to .env or use "
+                    "django.core.mail.backends.console.EmailBackend for dev."
                 )
             return 0
 
@@ -54,7 +51,7 @@ class ResendEmailBackend(BaseEmailBackend):
                     sent_count += 1
                 elif not self.fail_silently:
                     raise RuntimeError(
-                        f"Resend a refuse l'envoi ({response.status_code}) : {response.text}"
+                        f"Resend refused to send ({response.status_code}): {response.text}"
                     )
             except requests.RequestException:
                 if not self.fail_silently:

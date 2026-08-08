@@ -1,8 +1,8 @@
 [tool.poetry]
 name = "clausio-backend"
 version = "0.1.0"
-description = "Backend Django de Clausio - generation de cahiers des charges a partir de reunions et de conversations client"
-authors = ["Equipe Clausio"]
+description = "Clausio Django backend — generates specification documents from meetings and client conversations"
+authors = ["Clausio Team"]
 package-mode = false
 
 [tool.poetry.dependencies]
