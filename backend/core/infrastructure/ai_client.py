@@ -1,6 +1,7 @@
 """
-Clients IA (Groq et Gemini). Interface commune pour pouvoir changer de fournisseur
-sans toucher au reste du code (c'est tout l'interet de la couche infrastructure).
+AI clients (Groq and Gemini). Common interface so the provider can be
+swapped without touching the rest of the code (the whole point of the
+infrastructure layer).
 """
 
 from abc import ABC, abstractmethod
@@ -11,17 +12,17 @@ from django.conf import settings
 class TranscriptionClient(ABC):
     @abstractmethod
     def transcribe(self, file_path: str) -> str:
-        """Retourne la transcription texte d'un fichier audio/video."""
+        """Returns the text transcription of an audio/video file."""
 
 
 class TextGenerationClient(ABC):
     @abstractmethod
     def generate_structured(self, prompt: str, schema_hint: str) -> dict:
-        """Retourne un dict structure a partir d'un prompt (sortie JSON demandee au modele)."""
+        """Returns a structured dict from a prompt (JSON output requested from the model)."""
 
 
 class GroqTranscriptionClient(TranscriptionClient):
-    """Whisper large-v3 via Groq - rapide, tier gratuit genereux."""
+    """Whisper large-v3 via Groq - fast, generous free tier."""
 
     def transcribe(self, file_path: str) -> str:
         from groq import Groq
@@ -42,7 +43,7 @@ class GroqTextClient(TextGenerationClient):
             messages=[
                 {
                     "role": "system",
-                    "content": f"Reponds uniquement en JSON valide. Structure : {schema_hint}",
+                    "content": f"Respond only with valid JSON. Structure: {schema_hint}",
                    },
                 {"role": "user", "content": prompt},
             ],
@@ -55,8 +56,8 @@ class GroqTextClient(TextGenerationClient):
 
 class GeminiMultimodalClient(TranscriptionClient, TextGenerationClient):
     """
-    Gemini peut traiter audio/video nativement en une seule requete (multimodal),
-    a comparer avec le pipeline Groq (Whisper separe). Interessant pour la soutenance.
+    Gemini can process audio/video natively in a single request (multimodal),
+    as an alternative to the Groq pipeline (separate Whisper step).
     """
 
     def transcribe(self, file_path: str) -> str:
@@ -65,7 +66,7 @@ class GeminiMultimodalClient(TranscriptionClient, TextGenerationClient):
         genai.configure(api_key=settings.GEMINI_API_KEY)
         model = genai.GenerativeModel("gemini-2.0-flash")
         uploaded = genai.upload_file(file_path)
-        response = model.generate_content([uploaded, "Transcris integralement ce contenu."])
+        response = model.generate_content([uploaded, "Transcribe this content in full."])
         return response.text
 
     def generate_structured(self, prompt: str, schema_hint: str) -> dict:
@@ -78,7 +79,7 @@ class GeminiMultimodalClient(TranscriptionClient, TextGenerationClient):
             "gemini-2.0-flash",
             generation_config={"response_mime_type": "application/json"},
         )
-        response = model.generate_content(f"{prompt}\n\nStructure JSON attendue : {schema_hint}")
+        response = model.generate_content(f"{prompt}\n\nExpected JSON structure: {schema_hint}")
         return json.loads(response.text)
 
 

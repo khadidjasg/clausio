@@ -1,7 +1,7 @@
 """
-Definit la structure fixe d'un cahier des charges genere.
-Aucune dependance a Django ici : uniquement des structures de donnees et des regles metier pures,
-ce qui les rend testables sans base de donnees ni framework.
+Defines the fixed structure of a generated spec document.
+No Django dependency here: only data structures and pure business rules,
+which makes them testable without a database or framework.
 """
 
 from dataclasses import dataclass, field
@@ -17,21 +17,21 @@ class SpecSection:
 @dataclass
 class SpecDocument:
     context: SpecSection = field(
-        default_factory=lambda: SpecSection("context", "Contexte du projet")
+        default_factory=lambda: SpecSection("context", "Project context")
     )
-    objectives: SpecSection = field(default_factory=lambda: SpecSection("objectives", "Objectifs"))
+    objectives: SpecSection = field(default_factory=lambda: SpecSection("objectives", "Objectives"))
     scope: SpecSection = field(
-        default_factory=lambda: SpecSection("scope", "Perimetre et fonctionnalites")
+        default_factory=lambda: SpecSection("scope", "Scope and features")
     )
     constraints: SpecSection = field(
-        default_factory=lambda: SpecSection("constraints", "Contraintes techniques")
+        default_factory=lambda: SpecSection("constraints", "Technical constraints")
     )
     timeline: SpecSection = field(
-        default_factory=lambda: SpecSection("timeline", "Delais et jalons")
+        default_factory=lambda: SpecSection("timeline", "Timeline and milestones")
     )
     budget: SpecSection = field(default_factory=lambda: SpecSection("budget", "Budget"))
     deliverables: SpecSection = field(
-        default_factory=lambda: SpecSection("deliverables", "Livrables")
+        default_factory=lambda: SpecSection("deliverables", "Deliverables")
     )
 
     def to_dict(self) -> dict:

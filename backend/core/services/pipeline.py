@@ -1,7 +1,7 @@
 """
-Orchestration du pipeline de traitement d'un depot :
-transcription -> extraction -> generation du cahier des charges.
-Les vues Django restent fines et appellent uniquement ces fonctions.
+Orchestrates the processing pipeline for a deposit:
+transcription -> extraction -> spec document generation.
+Django views stay thin and only call these functions.
 """
 
 
@@ -12,7 +12,8 @@ def launch_processing_pipeline(deposit_id: int) -> None:
 
 
 def run_processing_pipeline(deposit_id: int) -> None:
-    """Version synchrone, appelee par la tache Celery. Separee pour rester testable sans Celery."""
+    """Synchronous version, called by the Celery task.
+    Kept separate to stay testable without Celery."""
     from apps.deposits.models import Deposit
     from core.domain.spec_sections import SpecDocument
     from core.infrastructure.ai_client import (
@@ -37,7 +38,7 @@ def run_processing_pipeline(deposit_id: int) -> None:
     schema_hint = str(SpecDocument().to_dict())
     generated = text_client.generate_structured(
         prompt=(
-            f"A partir de cet echange avec un client, redige un cahier des charges "
+            f"Based on this exchange with a client, draft a spec document "
             f":\n\n{deposit.transcript}"
         ),
        schema_hint=schema_hint,
@@ -46,7 +47,11 @@ def run_processing_pipeline(deposit_id: int) -> None:
 
 
 def _save_specification(project_id: int, content: dict) -> None:
+    from apps.activity.services import log_activity
+    from apps.clients.models import Project
     from apps.specs.models import Specification, SpecRevision
+
+    is_new = not Specification.objects.filter(project_id=project_id).exists()
 
     spec, _ = Specification.objects.update_or_create(
         project_id=project_id,
@@ -56,4 +61,15 @@ def _save_specification(project_id: int, content: dict) -> None:
         specification=spec,
         origin=SpecRevision.Origin.AI_GENERATED,
         content_snapshot=content,
+    )
+
+    project = Project.objects.select_related("client", "owner").get(id=project_id)
+    log_activity(
+        owner=project.owner,
+        title="Specification generated" if is_new else "Specification regenerated",
+        description=f"{project.name} · {len(content) if isinstance(content, dict) else 0} sections",
+        source="AI",
+        project=project,
+        client=project.client,
+        specification=spec,
     )

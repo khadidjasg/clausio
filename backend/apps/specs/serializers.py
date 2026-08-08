@@ -11,7 +11,7 @@ class SpecificationSerializer(serializers.ModelSerializer):
 
 
 class AskAIEditSerializer(serializers.Serializer):
-    instruction = serializers.CharField(help_text="Ex: rends la section delais plus formelle")
+    instruction = serializers.CharField(help_text="E.g.: make the timeline section more formal")
 
 
 class SpecRevisionSerializer(serializers.ModelSerializer):
