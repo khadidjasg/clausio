@@ -42,22 +42,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installer Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Installer Poetry
+      - name: Install Poetry
         run: pipx install poetry
 
-      - name: Installer les dependances
+      - name: Install dependencies
         run: poetry install
 
       - name: Lint (ruff)
         run: poetry run ruff check .
 
-      - name: Verification des migrations
+      - name: Check for missing migrations
         run: poetry run python manage.py makemigrations --check --dry-run
 
-      - name: Tests (pytest)
+      - name: Run tests (pytest)
         run: poetry run pytest

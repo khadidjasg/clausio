@@ -18,18 +18,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installer Node
+      - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Installer les dependances
+      - name: Install dependencies
         run: npm install
 
       - name: Lint (eslint)
         run: npm run lint
 
-      - name: Tests (vitest)
+      - name: Run tests (vitest)
         run: npm run test
 
       - name: Build

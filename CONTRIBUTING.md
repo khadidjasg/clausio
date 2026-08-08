@@ -1,85 +1,85 @@
-# Guide de contribution — Clausio
+# Contributing Guide — Clausio
 
-Ce document explique comment l'équipe travaille sur ce dépôt. À lire avant le premier commit.
+This document explains how the team works on this repository. Read it before your first commit.
 
-## Les trois branches permanentes
+## The Three Permanent Branches
 
-| Branche | Rôle | Qui y pousse directement |
+| Branch | Role | Who pushes directly |
 |---|---|---|
-| `main` | Version stable, celle qu'on montre en soutenance | Personne — uniquement via pull request depuis `dev` |
-| `dev` | Version d'intégration, où le travail de tous se rejoint | Personne — uniquement via pull request depuis une branche `feat/...` |
-| `feat/...` | Une branche par personne / par fonctionnalité | Directement, c'est votre espace de travail |
+| `main` | Stable version, the one presented at the defense/demo | No one — only via pull request from `dev` |
+| `dev` | Integration branch, where everyone's work comes together | No one — only via pull request from a `feat/...` branch |
+| `feat/...` | One branch per person / per feature | Directly — this is your workspace |
 
-## Règle d'or
+## Golden Rule
 
-**On ne travaille jamais directement sur `dev` ou `main`.** Toujours sur une branche `feat/...`.
+**Never work directly on `dev` or `main`.** Always use a `feat/...` branch.
 
-## Workflow au quotidien
+## Day-to-Day Workflow
 
-1. Se mettre à jour avant de commencer :
+1. Update your local repo before starting:
    ```bash
    git checkout dev
    git pull origin dev
    ```
-2. Créer ou reprendre sa branche :
+2. Create or resume your branch:
    ```bash
-   git checkout -b feat/mon-sujet dev
-   # ou si elle existe déjà :
-   git checkout feat/mon-sujet
+   git checkout -b feat/my-feature dev
+   # or if it already exists:
+   git checkout feat/my-feature
    ```
-3. Travailler, committer régulièrement (petits commits, messages clairs) :
+3. Work and commit regularly (small commits, clear messages):
    ```bash
    git add -A
-   git commit -m "Ajoute l'endpoint de creation de client"
-   git push origin feat/mon-sujet
+   git commit -m "Add client creation endpoint"
+   git push origin feat/my-feature
    ```
-4. Une fois la fonctionnalité prête : ouvrir une **pull request** sur GitHub, de `feat/mon-sujet` vers `dev`.
-5. La CI (voir plus bas) doit passer au vert avant de fusionner. Un autre membre de l'équipe relit rapidement le code avant validation.
-6. Périodiquement (fonctionnalités stables et testées), une pull request est ouverte de `dev` vers `main`.
+4. Once the feature is ready: open a **pull request** on GitHub, from `feat/my-feature` into `dev`.
+5. CI (see below) must pass before merging. Another team member should briefly review the code before approval.
+6. Periodically (once features are stable and tested), a pull request is opened from `dev` into `main`.
 
-## Répartition des branches
+## Branch Ownership
 
-| Branche | Périmètre |
+| Branch | Scope |
 |---|---|
-| `feat/api-whatsapp` | Endpoints Django, authentification, webhook WhatsApp Business API |
-| `feat/pipeline-ia` | Pipeline de traitement (Celery), clients IA (Groq/Gemini), génération du cahier des charges |
-| `feat/frontend` | Interface React, pages, connexion à l'API |
+| `feat/api-whatsapp` | Django endpoints, authentication, WhatsApp Business API webhook |
+| `feat/pipeline-ia` | Processing pipeline (Celery), AI clients (Groq/Gemini), project specification generation |
+| `feat/frontend` | React interface, pages, API integration |
 
-## Ce que vérifie la CI automatiquement
+## What CI Checks Automatically
 
-À chaque push sur `dev` ou `main`, ou à chaque pull request vers ces branches :
+On every push to `dev` or `main`, and on every pull request targeting these branches:
 
-- **Backend** : analyse statique (`ruff`), vérification qu'aucune migration n'est manquante, exécution de tous les tests (`pytest`)
-- **Frontend** : analyse statique (`eslint`), exécution des tests (`vitest`), build de production
+- **Backend**: static analysis (`ruff`), verification that no migration is missing, full test suite (`pytest`)
+- **Frontend**: static analysis (`eslint`), test suite (`vitest`), production build
 
-Une pull request dont la CI est rouge **ne doit pas être fusionnée**, même si le code "semble marcher" en local.
+A pull request with a failing CI run **must not be merged**, even if the code "seems to work" locally.
 
-## Messages de commit — Conventional Commits
+## Commit Messages — Conventional Commits
 
-Tous les commits suivent le format `<type>: <description courte>`, en français, à l'impératif.
+All commits follow the format `<type>: <short description>`, written in English, in the imperative mood.
 
-| Type | Utilisé pour |
+| Type | Used for |
 |---|---|
-| `feat` | Une nouvelle fonctionnalité |
-| `fix` | Une correction de bug |
-| `docs` | Documentation uniquement |
-| `chore` | Configuration, dépendances, tâches techniques annexes |
-| `test` | Ajout ou modification de tests |
-| `refactor` | Réécriture de code sans changer le comportement |
+| `feat` | A new feature |
+| `fix` | A bug fix |
+| `docs` | Documentation only |
+| `chore` | Configuration, dependencies, other technical tasks |
+| `test` | Adding or updating tests |
+| `refactor` | Code rewrite without changing behavior |
 
-Exemples :
+Examples:
 ```
-feat: ajoute l'endpoint de creation de client
-fix: corrige le token JWT qui expirait trop tot
-docs: ajoute le guide de contribution
-chore: ajoute la palette de couleurs officielle
-test: ajoute les tests d'integration pour les depots
-refactor: separe la logique du pipeline en services distincts
+feat: add client creation endpoint
+fix: fix JWT token expiring too early
+docs: add the contributing guide
+chore: add the official color palette
+test: add integration tests for deposits
+refactor: split pipeline logic into separate services
 ```
 
-Un message doit toujours dire *ce que fait* le commit, jamais juste `fix` ou `update` tout seul.
+A commit message must always describe *what* the commit does — never just `fix` or `update` on its own.
 
-## Avant de pousser du code
+## Before Pushing Code
 
-- Vérifier que `.env` n'est jamais commité (il est dans `.gitignore`, mais vérifiez toujours `git status` avant un `git add -A`)
-- Lancer les tests localement si possible avant de pousser, pour ne pas casser la CI pour les autres
+- Verify that `.env` is never committed (it's in `.gitignore`, but always check `git status` before `git add -A`)
+- Run tests locally when possible before pushing, to avoid breaking CI for the rest of the team

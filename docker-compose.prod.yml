@@ -1,6 +1,3 @@
-# Utilisation : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Pense a definir DEBUG=False et des vrais secrets dans backend/.env avant de deployer.
-
 services:
   backend:
     build:
@@ -10,7 +7,7 @@ services:
   frontend:
     build:
       target: prod
-    command: sh -c "echo 'Build frontend prod servi via Vercel/Nginx, pas via ce conteneur en continu'"
+    command: sh -c "echo 'Production frontend is served via Vercel/Nginx, not by this long-running container'"
 
   celery_worker:
     build:

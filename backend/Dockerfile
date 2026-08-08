@@ -1,13 +1,20 @@
-# ---- Stage de base ----
+# ---- Base stage ----
 FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 POETRY_VIRTUALENVS_CREATE=false
 WORKDIR /app
+# Some ISPs/networks throttle or block *.debian.org (seen even over HTTPS).
+# Switch apt to a Cloudflare-hosted Debian mirror, which is effectively
+# unblockable without breaking a large chunk of the internet.
+RUN sed -i \
+    -e 's|deb.debian.org|cloudflaremirrors.com|g' \
+    -e 's|security.debian.org|cloudflaremirrors.com|g' \
+    /etc/apt/sources.list.d/debian.sources
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev gcc curl \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install poetry
 
-# ---- Stage dev (hot reload, deps de dev incluses) ----
+# ---- Dev stage (hot reload, dev deps included) ----
 FROM base AS dev
 COPY pyproject.toml ./
 RUN poetry install --no-root
@@ -15,7 +22,7 @@ COPY . .
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 
-# ---- Stage prod (image plus legere, sans deps de dev) ----
+# ---- Prod stage (lighter image, no dev deps) ----
 FROM base AS prod
 COPY pyproject.toml ./
 RUN poetry install --no-root --only main
