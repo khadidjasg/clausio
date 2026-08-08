@@ -137,7 +137,7 @@ const Sidebar: React.FC<SidebarProps> = ({ active }) => {
           background: `
             radial-gradient(80% 60% at 0% 20%, ${COLORS.primary}08 0%, rgba(255,255,255,0) 60%),
             radial-gradient(70% 50% at 100% 80%, ${COLORS.coral}06 0%, rgba(255,255,255,0) 50%),
-            #FBFCFD
+            #FEF1F0
           `,
           backdropFilter: "blur(20px)",
         }}

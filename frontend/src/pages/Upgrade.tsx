@@ -554,7 +554,16 @@ const Upgrade: React.FC = () => {
       {/* Confirmation Modal */}
       {isModalOpen && (
         <div className="modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="modal-content rounded-3xl p-8 max-w-md w-full">
+          {/*
+            FIXED BUG (mobile layout): `p-8` alone made the modal overflow
+            narrow viewports (the fixed-width padding left too little room
+            for the 4-column card-details grid below), and with no height
+            cap + no scroll, a tall modal on a short phone screen could get
+            clipped by the browser chrome. Padding now scales down on small
+            screens and the modal scrolls internally instead of overflowing
+            the viewport.
+          */}
+          <div className="modal-content rounded-3xl p-5 sm:p-8 max-w-md w-full max-h-[90vh] overflow-y-auto">
             <div className="text-center">
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
@@ -602,7 +611,21 @@ const Upgrade: React.FC = () => {
 
               {/* Fake-but-realistic checkout form -- collected and validated
                   client-side, never sent anywhere; simulates a real card
-                  charge before the (also fake) backend activation call. */}
+                  charge before the (also fake) backend activation call.
+
+                  FIXED BUG (mobile layout): the expiry/CVC row used
+                  `flex gap-2` with `flex-1` inputs. Flex children default to
+                  `min-width: auto`, so on a narrow phone screen the CVC
+                  input (which needs less room) could still get squeezed
+                  under its own min-content width and overlap/clip. Switched
+                  to an explicit `grid grid-cols-2` (each column gets a fixed,
+                  equal share of the row -- no intrinsic-width fights) with
+                  `min-w-0` on every input as a second safety net for any
+                  future flex/grid nesting. Font size bumped to `text-base`
+                  (16px) on all four fields: anything smaller triggers
+                  Safari's automatic zoom-on-focus on iOS, which is what
+                  usually makes a form look "broken" the moment you tap a
+                  field on mobile. */}
               {currentPlan && currentPlan.price > 0 && (
                 <div className="mt-6 text-left">
                   <p className="cursive-label text-xs mb-2" style={{ color: COLORS.textMuted }}>
@@ -614,38 +637,41 @@ const Upgrade: React.FC = () => {
                     value={cardName}
                     onChange={(e) => setCardName(e.target.value)}
                     disabled={isProcessingPayment}
-                    className="w-full rounded-xl px-4 py-2.5 text-sm border mb-2"
+                    className="w-full min-w-0 rounded-xl px-4 py-2.5 text-base border mb-2"
                     style={{ borderColor: "#E5E9EC" }}
                   />
                   <input
                     type="text"
                     inputMode="numeric"
+                    autoComplete="cc-number"
                     placeholder="1234 5678 9012 3456"
                     value={cardNumber}
                     onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
                     disabled={isProcessingPayment}
-                    className="w-full rounded-xl px-4 py-2.5 text-sm border mb-2"
+                    className="w-full min-w-0 rounded-xl px-4 py-2.5 text-base border mb-2"
                     style={{ borderColor: "#E5E9EC" }}
                   />
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
                       inputMode="numeric"
+                      autoComplete="cc-exp"
                       placeholder="MM/YY"
                       value={cardExpiry}
                       onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
                       disabled={isProcessingPayment}
-                      className="flex-1 rounded-xl px-4 py-2.5 text-sm border"
+                      className="w-full min-w-0 rounded-xl px-3 py-2.5 text-base border"
                       style={{ borderColor: "#E5E9EC" }}
                     />
                     <input
                       type="text"
                       inputMode="numeric"
+                      autoComplete="cc-csc"
                       placeholder="CVC"
                       value={cardCvc}
                       onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, "").slice(0, 4))}
                       disabled={isProcessingPayment}
-                      className="flex-1 rounded-xl px-4 py-2.5 text-sm border"
+                      className="w-full min-w-0 rounded-xl px-3 py-2.5 text-base border"
                       style={{ borderColor: "#E5E9EC" }}
                     />
                   </div>
