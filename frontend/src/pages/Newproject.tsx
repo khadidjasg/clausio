@@ -1,9 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { AxiosError } from "axios";
 import { COLORS } from "../layouts/AuthLayout";
 import DashboardLayout from "../layouts/Dashboardlayout ";
 import PageBanner from "../components/Pagebanner ";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { useData } from "../context/DataContext";
 
-/* ---------- Icônes ---------- */
+/* ---------- Icons ---------- */
 const IconSparkleBadge = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
     <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" strokeLinecap="round" />
@@ -28,12 +32,6 @@ const IconCalendar = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={COLORS.textMuted} strokeWidth="1.8">
     <rect x="3" y="5" width="18" height="16" rx="2" />
     <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
-  </svg>
-);
-const IconFlag = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={COLORS.textMuted} strokeWidth="1.8">
-    <path d="M5 3v18" strokeLinecap="round" />
-    <path d="M5 4h11l-2.5 4L16 12H5" strokeLinejoin="round" />
   </svg>
 );
 const IconRocket = () => (
@@ -61,6 +59,75 @@ const inputStyle: React.CSSProperties = {
 };
 
 const NewProject: React.FC = () => {
+  const navigate = useNavigate();
+  const { clients, addProject } = useData();
+
+  const [name, setName] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [description, setDescription] = useState("");
+  const [budget, setBudget] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Set when the backend rejects creation because the current plan's
+  // monthly project quota is reached (see apps/clients/views.py ::
+  // ProjectViewSet._enforce_project_limit). Shown as a blocking dialog
+  // instead of an inline error -- the user can't just "try again", they
+  // need to either wait for next month or upgrade.
+  const [limitReached, setLimitReached] = useState(false);
+
+  const selectedClientId = clientId || clients[0]?.id || "";
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!name.trim()) {
+      setError("Please enter a project name.");
+      return;
+    }
+    const client = clients.find((c) => c.id === selectedClientId);
+    if (!client) {
+      setError("Please add a client first, then create the project.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await addProject({
+        name: name.trim(),
+        clientId: client.id,
+        clientName: client.name,
+        clientColor: client.avatarColor,
+        status: "Draft",
+        // Ignored server-side: `progress` is read-only on ProjectSerializer
+        // and always derived from `status` in Project.save() (see
+        // apps/clients/models.py::PROGRESS_BY_STATUS). Sent here only
+        // because the Project type currently requires it on creation.
+        progress: 0,
+        source: "Manual",
+        description: description.trim(),
+        budget: budget.trim() ? Number(budget) : undefined,
+        deadline: deadline || undefined,
+        tags: [],
+      });
+      navigate("/projects");
+    } catch (err) {
+      console.error("Failed to create project", err);
+      if (
+        err instanceof AxiosError &&
+        err.response?.status === 403 &&
+        err.response.data?.code === "project_limit_reached"
+      ) {
+        setLimitReached(true);
+      } else {
+        setError("Something went wrong while creating this project. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <DashboardLayout active="projects">
       <style>{`
@@ -229,12 +296,18 @@ const NewProject: React.FC = () => {
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Form */}
-        <form className="lg:col-span-2 rounded-2xl p-7 space-y-6 form-card" style={{ borderColor: "#E9EDF0" }}>
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-2 rounded-2xl p-5 sm:p-7 space-y-6 form-card"
+          style={{ borderColor: "#E9EDF0" }}
+        >
           <div>
             <FieldLabel>Project Name</FieldLabel>
             <input
               type="text"
               placeholder="E-commerce Platform"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               className="input-field cursive-input w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
               style={inputStyle}
             />
@@ -242,41 +315,33 @@ const NewProject: React.FC = () => {
 
           <div>
             <FieldLabel>Client</FieldLabel>
-            <div className="relative">
-              <select
-                className="select-field cursive-input w-full appearance-none rounded-xl border px-4 py-3 text-[14.5px] outline-none"
-                style={inputStyle}
-                defaultValue="Ahmed Bensaid"
-              >
-                <option>Ahmed Bensaid</option>
-                <option>Sarah Meziane</option>
-                <option>Ali Kaddour</option>
-                <option>Nora Belkacem</option>
-              </select>
-              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2">
-                <IconChevronDown />
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <FieldLabel>Category</FieldLabel>
-            <div className="relative">
-              <select
-                className="select-field cursive-input w-full appearance-none rounded-xl border px-4 py-3 text-[14.5px] outline-none"
-                style={inputStyle}
-                defaultValue="Web Application"
-              >
-                <option>Web Application</option>
-                <option>Mobile App</option>
-                <option>E-commerce</option>
-                <option>Fintech</option>
-                <option>Other</option>
-              </select>
-              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2">
-                <IconChevronDown />
-              </span>
-            </div>
+            {clients.length === 0 ? (
+              <p className="text-[13.5px]" style={{ color: COLORS.textMuted }}>
+                You don't have any clients yet.{" "}
+                <Link to="/clients/new" style={{ color: COLORS.primary }} className="font-medium hover:underline">
+                  Add a client first
+                </Link>
+                .
+              </p>
+            ) : (
+              <div className="relative">
+                <select
+                  value={selectedClientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="select-field cursive-input w-full appearance-none rounded-xl border px-4 py-3 text-[14.5px] outline-none"
+                  style={inputStyle}
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2">
+                  <IconChevronDown />
+                </span>
+              </div>
+            )}
           </div>
 
           <div>
@@ -284,17 +349,22 @@ const NewProject: React.FC = () => {
             <textarea
               placeholder="Briefly describe the project scope and goals..."
               rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
               className="textarea-field cursive-input w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none resize-none"
               style={inputStyle}
             />
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <FieldLabel icon={<IconDollar />}>Budget</FieldLabel>
               <input
-                type="text"
-                placeholder="$ 15,000"
+                type="number"
+                min="0"
+                placeholder="15000"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
                 className="input-field cursive-input w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
                 style={inputStyle}
               />
@@ -303,32 +373,27 @@ const NewProject: React.FC = () => {
               <FieldLabel icon={<IconCalendar />}>Deadline</FieldLabel>
               <input
                 type="date"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
                 className="input-field cursive-input w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
                 style={inputStyle}
               />
             </div>
-            <div>
-              <FieldLabel icon={<IconFlag />}>Priority</FieldLabel>
-              <div className="relative">
-                <select
-                  className="select-field cursive-input w-full appearance-none rounded-xl border px-4 py-3 text-[14.5px] outline-none"
-                  style={inputStyle}
-                  defaultValue="High"
-                >
-                  <option>Low</option>
-                  <option>Medium</option>
-                  <option>High</option>
-                </select>
-                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2">
-                  <IconChevronDown />
-                </span>
-              </div>
-            </div>
           </div>
 
+          {error && (
+            <p className="text-[13.5px] font-medium" style={{ color: "#C0392B" }}>
+              {error}
+            </p>
+          )}
+
           <div className="flex items-center gap-3 pt-2">
-            <button type="submit" className="btn-create rounded-xl px-6 py-3 text-white text-sm font-semibold">
-              ✦ Create Project
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="btn-create rounded-xl px-6 py-3 text-white text-sm font-semibold disabled:opacity-60"
+            >
+              {isSubmitting ? "Creating..." : "✦ Create Project"}
             </button>
             <a
               href="/projects"
@@ -343,7 +408,7 @@ const NewProject: React.FC = () => {
         {/* Powered by AI sidebar */}
         <div className="space-y-6">
           <div
-            className="ai-sidebar rounded-2xl p-6 relative overflow-hidden"
+            className="ai-sidebar rounded-2xl p-5 sm:p-6 relative overflow-hidden"
             style={{
               background: "rgba(255,255,255,0.85)",
               backdropFilter: "blur(12px)",
@@ -428,6 +493,23 @@ const NewProject: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={limitReached}
+        title="Monthly project limit reached"
+        description={
+          <>
+            Your current plan only allows a limited number of new projects
+            per month, and you've used them all. Upgrade your plan to keep
+            creating projects right away, or wait until next month.
+          </>
+        }
+        confirmLabel="View plans"
+        cancelLabel="Not now"
+        danger={false}
+        onConfirm={() => navigate("/upgrade")}
+        onCancel={() => setLimitReached(false)}
+      />
     </DashboardLayout>
   );
 };

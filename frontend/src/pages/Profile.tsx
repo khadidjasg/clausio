@@ -53,8 +53,6 @@ interface ProfileData {
   email: string;
   company: string;
   role: string;
-  password: string;
-  newPassword: string;
   avatar: string | null;
 }
 
@@ -63,20 +61,46 @@ const EMPTY_PROFILE: ProfileData = {
   email: "",
   company: "",
   role: "",
-  password: "••••••••",
-  newPassword: "",
   avatar: null,
 };
 
 /* ---------- Page Profile ---------- */
 const Profile: React.FC = () => {
   // Real user data now comes from AuthContext instead of being hardcoded.
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, requestEmailChange, confirmEmailChange, changePassword } = useAuth();
 
   const [isEditing, setIsEditing] = useState(false);
   const [profile, setProfile] = useState<ProfileData>(EMPTY_PROFILE);
   const [tempProfile, setTempProfile] = useState<ProfileData>(EMPTY_PROFILE);
+  // Actual file selected for the avatar, sent as multipart on save.
+  // undefined = untouched this editing session (nothing sent);
+  // null = the user explicitly removed their photo.
+  const [avatarFile, setAvatarFile] = useState<File | null | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Email change verification (2-step: request code -> confirm code).
+  // `user.pendingEmail` is the source of truth (comes back from the backend
+  // and survives a page reload), so the banner reappears if left unconfirmed.
+  const [emailCode, setEmailCode] = useState("");
+  const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
+  const [isConfirmingEmail, setIsConfirmingEmail] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
+
+  // Change password (separate self-contained form: requires the current
+  // password, unlike "forgot password" which relies on an emailed code).
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  // Undefined authProvider is treated as "local": only explicit
+  // google/github should hide the password form.
+  const isSocialAccount = user?.authProvider === "google" || user?.authProvider === "github";
 
   // Sync local form state whenever the authenticated user changes
   // (first load, after login, after another tab updates the profile, etc.)
@@ -87,8 +111,6 @@ const Profile: React.FC = () => {
       email: user.email,
       company: user.company ?? "",
       role: user.role ?? "",
-      password: "••••••••",
-      newPassword: "",
       avatar: user.avatar ?? null,
     };
     setProfile(fromUser);
@@ -96,12 +118,16 @@ const Profile: React.FC = () => {
   }, [user]);
 
   const handleAvatarClick = () => {
+    // Avatar changes are only allowed while editing, to keep uploads tied
+    // to the Edit Profile / Save Changes flow.
+    if (!isEditing) return;
     fileInputRef.current?.click();
   };
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setAvatarFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setTempProfile((prev) => ({
@@ -113,29 +139,57 @@ const Profile: React.FC = () => {
     }
   };
 
-  const handleEditToggle = () => {
-    if (isEditing) {
-      // Leaving edit mode -> persist the changes through AuthContext.
-      // NOTE: "password" / "newPassword" are not part of AuthUser and
-      // are not sent to updateProfile -- AuthContext currently has no
-      // dedicated password-change action, so those two fields stay
-      // local/cosmetic until that's added.
-      updateProfile({
-        fullName: tempProfile.fullName,
-        email: tempProfile.email,
-        company: tempProfile.company,
-        role: tempProfile.role,
-        avatar: tempProfile.avatar,
-      });
-      setProfile(tempProfile);
-    } else {
+  const handleEditToggle = async () => {
+    if (!isEditing) {
       setTempProfile(profile);
+      setIsEditing(true);
+      return;
     }
-    setIsEditing(!isEditing);
+
+    // Leaving edit mode -> persist the changes. Password changes are
+    // handled by their own dedicated form below, not by this toggle.
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      await updateProfile(
+        {
+          fullName: tempProfile.fullName,
+          company: tempProfile.company,
+          role: tempProfile.role,
+        },
+        avatarFile
+      );
+
+      // Email is never sent through updateProfile (read-only on the
+      // backend) -- a change goes through the verify-then-apply flow.
+      const emailChanged = tempProfile.email.trim() !== profile.email.trim();
+      if (emailChanged) {
+        const result = await requestEmailChange(tempProfile.email.trim());
+        if (!result.success) {
+          setSaveError(result.error ?? "Could not start the email change.");
+          // Keep editing open so the person can fix the email and retry,
+          // but the rest of the profile (name/company/role/avatar) is
+          // already saved above.
+          setIsSaving(false);
+          return;
+        }
+      }
+
+      // Reflect the saved fields locally; email stays as the OLD value
+      // until the new one is confirmed (AuthContext keeps it in
+      // user.pendingEmail in the meantime).
+      setProfile({ ...tempProfile, email: profile.email });
+      setIsEditing(false);
+      setAvatarFile(undefined);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
     setTempProfile(profile);
+    setAvatarFile(undefined);
+    setSaveError(null);
     setIsEditing(false);
   };
 
@@ -144,6 +198,71 @@ const Profile: React.FC = () => {
       ...tempProfile,
       [field]: value,
     });
+  };
+
+  const handleConfirmEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (emailCode.trim().length !== 6) {
+      setEmailChangeError("Enter the 6-digit code.");
+      return;
+    }
+    setEmailChangeError(null);
+    setIsConfirmingEmail(true);
+    try {
+      const result = await confirmEmailChange(emailCode.trim());
+      if (!result.success) {
+        setEmailChangeError(result.error ?? "Invalid or expired code.");
+        return;
+      }
+      setEmailCode("");
+      setResendNotice(null);
+    } finally {
+      setIsConfirmingEmail(false);
+    }
+  };
+
+  const handleResendEmailCode = async () => {
+    if (!user?.pendingEmail) return;
+    setIsResending(true);
+    setEmailChangeError(null);
+    setResendNotice(null);
+    try {
+      const result = await requestEmailChange(user.pendingEmail);
+      setResendNotice(result.success ? "A new code was sent." : null);
+      if (!result.success) setEmailChangeError(result.error ?? "Could not resend the code.");
+    } finally {
+      setIsResending(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!currentPassword || !newPassword || !confirmNewPassword) {
+      setPasswordError("Please fill in all password fields.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError("The two passwords do not match.");
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const result = await changePassword({ currentPassword, newPassword, confirmNewPassword });
+      if (!result.success) {
+        setPasswordError(result.error ?? "Could not change password.");
+        return;
+      }
+      setPasswordSuccess("Password changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   const inputStyle = {
@@ -313,11 +432,12 @@ const Profile: React.FC = () => {
         subtitle="Manage your personal information and workspace preferences."
         action={
           <button
-            onClick={handleEditToggle}
-            className="btn-edit inline-flex items-center gap-2 rounded-xl px-5 py-3 text-white text-sm font-semibold no-underline"
+            onClick={() => void handleEditToggle()}
+            disabled={isSaving}
+            className="btn-edit inline-flex items-center gap-2 rounded-xl px-5 py-3 text-white text-sm font-semibold no-underline disabled:opacity-60"
           >
             {isEditing ? <IconSave /> : <IconEdit />}
-            {isEditing ? "Save Changes" : "Edit Profile"}
+            {isEditing ? (isSaving ? "Saving..." : "Save Changes") : "Edit Profile"}
           </button>
         }
       />
@@ -329,7 +449,9 @@ const Profile: React.FC = () => {
             <div className="avatar-wrapper relative group">
               <div
                 onClick={handleAvatarClick}
-                className="w-28 h-28 rounded-full bg-gradient-to-br from-[#1a2b3c] to-[#2c4a6b] flex items-center justify-center text-white text-4xl font-medium shadow-xl shadow-[#2c4a6b]/20 cursor-pointer relative"
+                className={`w-28 h-28 rounded-full bg-gradient-to-br from-[#1a2b3c] to-[#2c4a6b] flex items-center justify-center text-white text-4xl font-medium shadow-xl shadow-[#2c4a6b]/20 relative ${
+                  isEditing ? "cursor-pointer" : "cursor-default"
+                }`}
               >
                 {tempProfile.avatar ? (
                   <img
@@ -345,9 +467,11 @@ const Profile: React.FC = () => {
                     .join("")
                     .toUpperCase()
                 )}
-                <div className="avatar-overlay absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center opacity-0">
-                  <IconCamera />
-                </div>
+                {isEditing && (
+                  <div className="avatar-overlay absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center opacity-0">
+                    <IconCamera />
+                  </div>
+                )}
               </div>
               <input
                 ref={fileInputRef}
@@ -408,7 +532,21 @@ const Profile: React.FC = () => {
               <label className="cursive-label block mb-2" style={{ color: COLORS.text }}>
                 Email
               </label>
-              {isEditing ? (
+              {/* OAuth accounts (Google/GitHub) can't change their email here --
+                  see RequestEmailChangeSerializer.validate_newEmail on the
+                  backend for why: it's the sole key used to match the account
+                  back up on the next provider login, so changing it away would
+                  orphan the account. Shown as a locked, non-editable field with
+                  an explanation instead of the normal edit input. */}
+              {isSocialAccount ? (
+                <div
+                  className="field-display password-field w-full rounded-xl px-4 py-3 text-[14.5px] flex items-center gap-2"
+                  style={{ color: COLORS.textMuted }}
+                >
+                  <IconLock />
+                  {profile.email}
+                </div>
+              ) : isEditing ? (
                 <input
                   type="email"
                   value={tempProfile.email}
@@ -423,6 +561,70 @@ const Profile: React.FC = () => {
                 >
                   {profile.email || "—"}
                 </div>
+              )}
+              {isSocialAccount && (
+                <p className="mt-2 text-[12.5px]" style={{ color: COLORS.textMuted }}>
+                  Managed by {user?.authProvider === "google" ? "Google" : "GitHub"} — sign in
+                  with a different {user?.authProvider === "google" ? "Google" : "GitHub"}{" "}
+                  account to use another email.
+                </p>
+              )}
+
+              {/* Pending email verification banner: shows whenever the backend
+                  has a pending_email waiting for its code, regardless of
+                  isEditing, so it survives a page reload/relogin. */}
+              {user?.pendingEmail && (
+                <form
+                  onSubmit={handleConfirmEmailCode}
+                  className="mt-3 rounded-xl border p-4 space-y-2"
+                  style={{ borderColor: "#F1C87A", background: "#FFF8EA" }}
+                >
+                  <p className="text-[13px] font-medium" style={{ color: "#8A6116" }}>
+                    Confirm your new email: a 6-digit code was sent to{" "}
+                    <span className="font-semibold">{user.pendingEmail}</span>. Your
+                    email stays <span className="font-semibold">{profile.email}</span>{" "}
+                    until it's confirmed.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="123456"
+                      value={emailCode}
+                      onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ""))}
+                      className="input-field cursive-input rounded-xl border px-3 py-2 text-[14.5px] outline-none w-32"
+                      style={{ ...inputStyle, borderColor: "#F1C87A" }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={isConfirmingEmail}
+                      className="rounded-xl px-4 py-2 text-white text-[13px] font-semibold disabled:opacity-60"
+                      style={{ background: COLORS.primary }}
+                    >
+                      {isConfirmingEmail ? "Verifying..." : "Verify"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleResendEmailCode()}
+                      disabled={isResending}
+                      className="text-[13px] font-medium underline disabled:opacity-60"
+                      style={{ color: "#8A6116" }}
+                    >
+                      {isResending ? "Sending..." : "Resend code"}
+                    </button>
+                  </div>
+                  {emailChangeError && (
+                    <p className="text-[12.5px] font-medium" style={{ color: "#C0392B" }}>
+                      {emailChangeError}
+                    </p>
+                  )}
+                  {resendNotice && !emailChangeError && (
+                    <p className="text-[12.5px]" style={{ color: "#8A6116" }}>
+                      {resendNotice}
+                    </p>
+                  )}
+                </form>
               )}
             </div>
 
@@ -472,72 +674,101 @@ const Profile: React.FC = () => {
               )}
             </div>
 
-            {/* Password (cosmetic only -- see note in handleEditToggle) */}
-            <div>
-              <label className="cursive-label block mb-2" style={{ color: COLORS.text }}>
-                Password
-              </label>
-              {isEditing ? (
-                <input
-                  type="password"
-                  value={tempProfile.password}
-                  onChange={(e) => handleChange("password", e.target.value)}
-                  className="input-field password-field w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
-                  style={inputStyle}
-                  placeholder="Enter current password"
-                />
-              ) : (
-                <div
-                  className="field-display password-field w-full rounded-xl px-4 py-3 text-[14.5px] flex items-center gap-2"
-                  style={{ color: COLORS.text }}
-                >
-                  <IconLock />
-                  {profile.password}
-                </div>
-              )}
-            </div>
+          </div>
 
-            {/* New Password (cosmetic only -- see note in handleEditToggle) */}
-            <div>
-              <label className="cursive-label block mb-2" style={{ color: COLORS.text }}>
-                New Password
-              </label>
-              {isEditing ? (
+          {/* Change Password -- a self-contained form, independent from the
+              Edit Profile toggle above: the backend applies it immediately
+              once submitted, it isn't part of the "Save Changes" batch. */}
+          <div className="mt-8 pt-8 border-t" style={{ borderColor: "#E9EDF0" }}>
+            <label className="cursive-label block mb-2" style={{ color: COLORS.text }}>
+              Password
+            </label>
+            {isSocialAccount ? (
+              <div
+                className="field-display password-field w-full rounded-xl px-4 py-3 text-[14.5px] flex items-center gap-2"
+                style={{ color: COLORS.textMuted }}
+              >
+                <IconLock />
+                Signed in with {user?.authProvider === "google" ? "Google" : "GitHub"} — no
+                local password to manage here.
+              </div>
+            ) : (
+              <form onSubmit={handleChangePassword} className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <input
                   type="password"
-                  value={tempProfile.newPassword}
-                  onChange={(e) => handleChange("newPassword", e.target.value)}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
                   className="input-field password-field w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
                   style={inputStyle}
-                  placeholder="Enter new password"
+                  placeholder="Current password"
+                  autoComplete="current-password"
                 />
-              ) : (
-                <div
-                  className="field-display password-field w-full rounded-xl px-4 py-3 text-[14.5px]"
-                  style={{ color: COLORS.textMuted }}
-                >
-                  {profile.newPassword || "Not changed"}
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="input-field password-field w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
+                  style={inputStyle}
+                  placeholder="New password"
+                  autoComplete="new-password"
+                />
+                <input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="input-field password-field w-full rounded-xl border px-4 py-3 text-[14.5px] outline-none"
+                  style={inputStyle}
+                  placeholder="Confirm new password"
+                  autoComplete="new-password"
+                />
+                <div className="md:col-span-3 flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={isChangingPassword}
+                    className="btn-save rounded-xl px-5 py-2.5 text-white text-[13px] font-semibold disabled:opacity-60"
+                  >
+                    {isChangingPassword ? "Changing..." : "Change Password"}
+                  </button>
+                  {passwordError && (
+                    <p className="text-[12.5px] font-medium" style={{ color: "#C0392B" }}>
+                      {passwordError}
+                    </p>
+                  )}
+                  {passwordSuccess && !passwordError && (
+                    <p className="text-[12.5px] font-medium" style={{ color: "#16A34A" }}>
+                      {passwordSuccess}
+                    </p>
+                  )}
                 </div>
-              )}
-            </div>
+              </form>
+            )}
           </div>
 
           {/* Action Buttons */}
           {isEditing && (
-            <div className="flex flex-col sm:flex-row gap-3 mt-8 pt-6 border-t" style={{ borderColor: "#E9EDF0" }}>
-              <button
-                onClick={handleEditToggle}
-                className="btn-save flex-1 rounded-xl px-6 py-3 text-white text-sm font-semibold flex items-center justify-center gap-2"
-              >
-                <IconSave /> Save Changes
-              </button>
-              <button
-                onClick={handleCancel}
-                className="btn-cancel flex-1 rounded-xl px-6 py-3 text-sm font-semibold border flex items-center justify-center gap-2"
-                style={{ borderColor: "#E5E9EC", color: COLORS.text }}
-              >
-                <IconCancel /> Cancel
-              </button>
+            <div className="mt-8 pt-6 border-t" style={{ borderColor: "#E9EDF0" }}>
+              {saveError && (
+                <p className="text-[13.5px] font-medium mb-3" style={{ color: "#C0392B" }}>
+                  {saveError}
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={() => void handleEditToggle()}
+                  disabled={isSaving}
+                  className="btn-save flex-1 rounded-xl px-6 py-3 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  <IconSave /> {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+                <button
+                  onClick={handleCancel}
+                  disabled={isSaving}
+                  className="btn-cancel flex-1 rounded-xl px-6 py-3 text-sm font-semibold border flex items-center justify-center gap-2 disabled:opacity-60"
+                  style={{ borderColor: "#E5E9EC", color: COLORS.text }}
+                >
+                  <IconCancel /> Cancel
+                </button>
+              </div>
             </div>
           )}
         </div>

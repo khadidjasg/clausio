@@ -1,12 +1,12 @@
-// pages/Home.tsx
 import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Button from "../components/Button";
 import Card from "../components/Card";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 
 /* ============================================================
-   PALETTE (source unique)
+   PALETTE (single source of truth)
    ============================================================ */
 const COLORS = {
   bg: "#F8FAFC",
@@ -20,7 +20,7 @@ const COLORS = {
 };
 
 /* ============================================================
-   Reveal au scroll — fade + slide, sans toucher au contenu
+   Reveal on scroll — fade + slide, without altering the content
    ============================================================ */
 const Reveal: React.FC<{
   children: React.ReactNode;
@@ -161,7 +161,12 @@ const STATS = [
 
 /* ---------- Page Home ---------- */
 const Home: React.FC = () => {
+  const navigate = useNavigate();
   const [loaded, setLoaded] = useState(false);
+
+  const scrollToHowItWorks = () => {
+    document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   useEffect(() => {
     const t = requestAnimationFrame(() => setLoaded(true));
@@ -216,7 +221,7 @@ const Home: React.FC = () => {
         .hero-float-slow { animation: floatSlow 8s ease-in-out infinite; }
         .glow-orb { animation: softPulse 5s ease-in-out infinite; }
 
-        /* === STYLE D'ÉCRITURE DÉCORATIF === */
+        /* === DECORATIVE TYPOGRAPHY STYLE === */
         .cursive-title {
           font-family: 'Georgia', 'Times New Roman', serif;
           font-style: italic;
@@ -380,12 +385,24 @@ const Home: React.FC = () => {
                 transition: "opacity 0.6s ease 0.45s, transform 0.6s ease 0.45s",
               }}
             >
-              <Button variant="primary" size="lg" icon={<IconArrowRight />} className="btn-pop">Start for Free</Button>
-              <button className="btn-pop inline-flex items-center gap-2 font-medium transition-colors" style={{ color: COLORS.text }}>
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<IconArrowRight />}
+                className="btn-pop"
+                onClick={() => navigate("/signup")}
+              >
+                Start for Free
+              </Button>
+              <button
+                onClick={scrollToHowItWorks}
+                className="btn-pop inline-flex items-center gap-2 font-medium transition-colors"
+                style={{ color: COLORS.text }}
+              >
                 <span className="w-8 h-8 rounded-full border flex items-center justify-center" style={{ borderColor: "#d9dee2" }}>
                   <IconPlay />
                 </span>
-                Watch Demo
+                See How it Works
               </button>
             </div>
 
@@ -414,7 +431,7 @@ const Home: React.FC = () => {
             <div className="hero-float-slow pointer-events-none absolute bottom-10 right-2 w-12 h-12 rounded-full glass" style={{ animationDelay: "1.5s", boxShadow: "0 12px 30px -10px rgba(249,135,130,0.35)" }} />
             <div className="hero-float-slow pointer-events-none absolute top-1/3 right-8 w-8 h-8 rounded-lg" style={{ background: COLORS.beige, opacity: 0.7, animationDelay: "0.8s" }} />
 
-            {/* ✅ تم التعديل للاستدعاء المباشر من مجلد public */}
+            {/* Direct reference to the file in the public folder */}
             <img
               src="/hero-image.png"
               alt="Clausio - illustration"
@@ -486,7 +503,7 @@ const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* Stats - id="about" pour que le footer y accède */}
+      {/* Stats -- id="about" so the footer can scroll to it */}
       <section id="about" className="max-w-7xl mx-auto px-6 lg:px-10 py-24 text-center">
         <Reveal>
           <span className="cursive-label text-xs font-semibold tracking-wide uppercase" style={{ color: COLORS.primary }}>✦ Why Clausio</span>
@@ -505,7 +522,7 @@ const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* CTA - id="pricing" pour que la navbar y accède */}
+      {/* CTA -- id="pricing" so the navbar can scroll to it */}
       <section id="pricing" className="max-w-7xl mx-auto px-6 lg:px-10 pb-24">
         <Reveal>
           <div className="rounded-3xl px-8 py-16 text-center relative overflow-hidden" style={{ background: `linear-gradient(120deg, #2c4a5e 0%, ${COLORS.primary} 55%, #6a5a8e 100%)` }}>
@@ -519,7 +536,15 @@ const Home: React.FC = () => {
               professional project specifications faster.
             </p>
             <div className="relative">
-              <Button variant="primary" size="lg" icon={<IconArrowRight />} className="btn-pop">Start for Free</Button>
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<IconArrowRight />}
+                className="btn-pop"
+                onClick={() => navigate("/signup")}
+              >
+                Start for Free
+              </Button>
             </div>
           </div>
         </Reveal>

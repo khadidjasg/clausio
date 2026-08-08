@@ -1,9 +1,12 @@
-// src/pages/Settings.tsx
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import { COLORS } from "../layouts/AuthLayout";
 import DashboardLayout from "../layouts/Dashboardlayout ";
 import PageBanner from "../components/Pagebanner ";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useSettings } from "../context/SettingsContext";
+import { useData } from "../context/DataContext";
+import { useAuth } from "../context/AuthContext";
 
 /* ---------- Icons ---------- */
 const IconSettings = () => (
@@ -53,16 +56,37 @@ const IconChevronDown = () => (
   </svg>
 );
 
+const IconTrash = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C0392B" strokeWidth="1.8">
+    <path d="M3 6h18" strokeLinecap="round" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M10 11v6M14 11v6" strokeLinecap="round" />
+  </svg>
+);
+
+const IconUserX = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C0392B" strokeWidth="1.8">
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2 20c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5" strokeLinecap="round" />
+    <path d="M17 8l4.5 4.5M21.5 8L17 12.5" strokeLinecap="round" />
+  </svg>
+);
+
 /* ---------- Types ---------- */
 type ExportFormat = "PDF" | "DOCX" | "Markdown";
 type AILanguage = "English" | "Français" | "Arabic";
 
 /* ---------- Page Settings ---------- */
 const Settings: React.FC = () => {
-  // ✅ استخدام SettingsContext
-  const { preferences, updatePreferences } = useSettings();
+  const navigate = useNavigate();
 
-  // ✅ استخراج القيم من preferences
+  // Using SettingsContext
+  const { preferences, updatePreferences } = useSettings();
+  const { deleteAllProjects, deleteAllClients } = useData();
+  const { user, deleteAccount } = useAuth();
+
+  // Extract values from preferences
   const { autoGenerateSpec, autoSave, defaultExportFormat, aiOutputLanguage } = preferences;
 
   const [isDropdownOpen, setIsDropdownOpen] = React.useState<{
@@ -73,7 +97,55 @@ const Settings: React.FC = () => {
     aiLanguage: false,
   });
 
-  // ✅ تحديث الإعدادات عبر Context
+  // ----- Danger Zone: which confirmation dialog is currently open, if any -----
+  type DangerAction = "projects" | "clients" | "account" | null;
+  const [confirmingAction, setConfirmingAction] = React.useState<DangerAction>(null);
+  const [isProcessing, setIsProcessing] = React.useState(false);
+  const [dangerError, setDangerError] = React.useState<string | null>(null);
+  // Only asked for local (email/password) accounts -- OAuth accounts have
+  // no local password to check (see DeleteAccountSerializer on the backend).
+  const [accountPassword, setAccountPassword] = React.useState("");
+  const isLocalAccount = user?.authProvider === "local" || !user?.authProvider;
+
+  const closeDangerDialog = () => {
+    if (isProcessing) return;
+    setConfirmingAction(null);
+    setDangerError(null);
+    setAccountPassword("");
+  };
+
+  const handleConfirmDangerAction = async () => {
+    setDangerError(null);
+    setIsProcessing(true);
+    try {
+      if (confirmingAction === "projects") {
+        await deleteAllProjects();
+        closeDangerDialog();
+      } else if (confirmingAction === "clients") {
+        await deleteAllClients();
+        closeDangerDialog();
+      } else if (confirmingAction === "account") {
+        const result = await deleteAccount(isLocalAccount ? accountPassword : undefined);
+        if (!result.success) {
+          setDangerError(result.error ?? "Could not delete the account.");
+          setIsProcessing(false);
+          return;
+        }
+        // AuthContext.deleteAccount() already clears the local session on
+        // success (same as logout()) -- just leave the now-unauthenticated
+        // app and send the user back to sign-in.
+        navigate("/signin");
+        return;
+      }
+    } catch (err) {
+      console.error("Danger zone action failed", err);
+      setDangerError("Something went wrong. Please try again.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Update settings via Context
   const toggleSwitch = (key: keyof Pick<typeof preferences, "autoGenerateSpec" | "autoSave">) => {
     updatePreferences({ [key]: !preferences[key] });
   };
@@ -438,6 +510,153 @@ const Settings: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Danger Zone -- irreversible, account-wide destructive actions.
+          Kept visually separate (red accents, its own section) from the
+          preference cards above so it can't be triggered by accident. */}
+      <div
+        className="settings-card rounded-2xl p-6 mt-5"
+        style={{ borderColor: "#C0392B30" }}
+      >
+        <h3 className="cursive-title text-[15px] font-semibold" style={{ color: "#C0392B" }}>
+          Danger Zone
+        </h3>
+        <p className="cursive-text text-[13px] mt-1 leading-relaxed" style={{ color: COLORS.textMuted }}>
+          These actions are permanent and cannot be undone. Please proceed with caution.
+        </p>
+
+        <div className="mt-5 flex flex-col gap-3">
+          {/* Delete all projects */}
+          <div className="flex items-center justify-between gap-4 flex-wrap rounded-xl border p-4" style={{ borderColor: "#E5E9EC" }}>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "#C0392B14" }}>
+                <IconTrash />
+              </div>
+              <div>
+                <p className="text-[14px] font-semibold" style={{ color: "#151f27" }}>Delete all projects</p>
+                <p className="cursive-text text-[13px] mt-0.5" style={{ color: COLORS.textMuted }}>
+                  Removes every project you own. Your clients are kept.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmingAction("projects")}
+              className="rounded-xl px-4 py-2 text-sm font-semibold border transition-all hover:bg-red-50 flex-shrink-0"
+              style={{ borderColor: "#C0392B40", color: "#C0392B" }}
+            >
+              Delete all projects
+            </button>
+          </div>
+
+          {/* Delete all clients */}
+          <div className="flex items-center justify-between gap-4 flex-wrap rounded-xl border p-4" style={{ borderColor: "#E5E9EC" }}>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "#C0392B14" }}>
+                <IconTrash />
+              </div>
+              <div>
+                <p className="text-[14px] font-semibold" style={{ color: "#151f27" }}>Delete all clients</p>
+                <p className="cursive-text text-[13px] mt-0.5" style={{ color: COLORS.textMuted }}>
+                  Removes every client you own, along with all of their projects.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmingAction("clients")}
+              className="rounded-xl px-4 py-2 text-sm font-semibold border transition-all hover:bg-red-50 flex-shrink-0"
+              style={{ borderColor: "#C0392B40", color: "#C0392B" }}
+            >
+              Delete all clients
+            </button>
+          </div>
+
+          {/* Delete account */}
+          <div className="flex items-center justify-between gap-4 flex-wrap rounded-xl border p-4" style={{ borderColor: "#E5E9EC" }}>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "#C0392B14" }}>
+                <IconUserX />
+              </div>
+              <div>
+                <p className="text-[14px] font-semibold" style={{ color: "#151f27" }}>Delete account</p>
+                <p className="cursive-text text-[13px] mt-0.5" style={{ color: COLORS.textMuted }}>
+                  Permanently deletes your account and everything in it: clients, projects,
+                  specifications and billing history.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmingAction("account")}
+              className="rounded-xl px-4 py-2 text-sm font-semibold text-white transition-all flex-shrink-0"
+              style={{ background: "#C0392B" }}
+            >
+              Delete account
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ----- Confirmation dialogs (one at a time, driven by confirmingAction) ----- */}
+      <ConfirmDialog
+        open={confirmingAction === "projects"}
+        title="Delete all projects?"
+        description="This will permanently remove every project you own. Your clients will not be affected. This cannot be undone."
+        confirmLabel="Delete all projects"
+        isLoading={isProcessing}
+        onConfirm={handleConfirmDangerAction}
+        onCancel={closeDangerDialog}
+      />
+
+      <ConfirmDialog
+        open={confirmingAction === "clients"}
+        title="Delete all clients?"
+        description="This will permanently remove every client you own, along with all of their projects. This cannot be undone."
+        confirmLabel="Delete all clients"
+        isLoading={isProcessing}
+        onConfirm={handleConfirmDangerAction}
+        onCancel={closeDangerDialog}
+      />
+
+      <ConfirmDialog
+        open={confirmingAction === "account"}
+        title="Delete your account?"
+        description={
+          <div className="text-left">
+            <p>
+              This permanently deletes your account and everything in it -- clients, projects,
+              specifications, and billing history. You will be signed out immediately and this
+              cannot be undone.
+            </p>
+            {isLocalAccount && (
+              <div className="mt-4">
+                <label className="cursive-label block mb-1.5" style={{ color: COLORS.textMuted }}>
+                  Confirm your password
+                </label>
+                <input
+                  type="password"
+                  value={accountPassword}
+                  onChange={(e) => setAccountPassword(e.target.value)}
+                  placeholder="Current password"
+                  autoComplete="current-password"
+                  className="w-full rounded-xl border px-4 py-2.5 text-[14px] outline-none"
+                  style={{ borderColor: "#E5E9EC", background: "#FBFCFD", color: COLORS.text }}
+                />
+              </div>
+            )}
+            {dangerError && (
+              <p className="text-sm mt-3" style={{ color: "#C0392B" }}>
+                {dangerError}
+              </p>
+            )}
+          </div>
+        }
+        confirmLabel="Delete my account"
+        isLoading={isProcessing}
+        onConfirm={handleConfirmDangerAction}
+        onCancel={closeDangerDialog}
+      />
     </DashboardLayout>
   );
 };

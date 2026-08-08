@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom"; // 👈 تم إضافة Link للتوجيه السريع بدون Reload
+import { Link, useSearchParams } from "react-router-dom";
 import { COLORS } from "../layouts/AuthLayout";
 import DashboardLayout from "../layouts/Dashboardlayout ";
 import PageBanner from "../components/Pagebanner ";
 import ClientCard from "../components/ClientCard";
+import ClientUploadsModal from "../components/ClientUploadsModal";
+import EditClientModal from "../components/EditClientModal";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useData } from "../context/DataContext";
+import { Client } from "../types";
 
 /* ---------- Icons ---------- */
 const IconUsers = () => (
@@ -33,8 +37,28 @@ const IconSparkle = () => (
 
 const Clients: React.FC = () => {
   // Real, persisted data from DataContext instead of a static mock import.
-  const { clients } = useData();
-  const [query, setQuery] = useState("");
+  const { clients, projects, updateClient, deleteClient } = useData();
+  // Prefills the search box when arriving from the navbar's global search
+  // (e.g. /clients?search=Acme).
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get("search") ?? "");
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [deletingClient, setDeletingClient] = useState<Client | null>(null);
+  const [uploadsClient, setUploadsClient] = useState<Client | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deletingClient) return;
+    setIsDeleting(true);
+    try {
+      await deleteClient(deletingClient.id);
+      setDeletingClient(null);
+    } catch (err) {
+      console.error("Failed to delete client", err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const filtered = useMemo(
     () =>
@@ -123,7 +147,7 @@ const Clients: React.FC = () => {
         title="Client Directory"
         subtitle="Manage your clients and their project specifications."
         action={
-          /* 👈 تم استخدام Link بدلاً من a للحفاظ على سياق React Router */
+          /* Using Link instead of <a> to preserve React Router context */
           <Link
             to="/clients/new"
             className="new-client-btn inline-flex items-center gap-2 rounded-xl px-5 py-3 text-white text-sm font-semibold no-underline"
@@ -158,7 +182,12 @@ const Clients: React.FC = () => {
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
         {filtered.map((client, i) => (
           <div key={client.id} style={{ animationDelay: `${i * 60}ms` }} className="client-card">
-            <ClientCard client={client} />
+            <ClientCard
+              client={client}
+              onEdit={() => setEditingClient(client)}
+              onDelete={() => setDeletingClient(client)}
+              onViewUploads={() => setUploadsClient(client)}
+            />
           </div>
         ))}
       </div>
@@ -179,6 +208,32 @@ const Clients: React.FC = () => {
           </button>
         </div>
       )}
+
+      <EditClientModal
+        client={editingClient}
+        onClose={() => setEditingClient(null)}
+        onSave={updateClient}
+      />
+      <ClientUploadsModal
+        clientId={uploadsClient?.id ?? null}
+        clientName={uploadsClient?.name}
+        projects={projects}
+        onClose={() => setUploadsClient(null)}
+      />
+      <ConfirmDialog
+        open={!!deletingClient}
+        title="Delete this client?"
+        description={
+          <>
+            <strong>{deletingClient?.name}</strong> and all of their associated projects will be
+            permanently removed. This cannot be undone.
+          </>
+        }
+        confirmLabel="Delete client"
+        isLoading={isDeleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setDeletingClient(null)}
+      />
     </DashboardLayout>
   );
 };

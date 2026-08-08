@@ -14,10 +14,13 @@ import {
   COLORS,
 } from "../layouts/AuthLayout";
 import { useAuth } from "../context/AuthContext";
+import { getGoogleIdToken } from "../lib/googleAuth";
+import { redirectToGithubAuth } from "../lib/githubAuth";
 
 const SignUp: React.FC = () => {
   const navigate = useNavigate();
-  const { signup, login } = useAuth();
+  const { signup, loginWithGoogle } = useAuth();
+  const [isSocialLoading, setIsSocialLoading] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -36,7 +39,7 @@ const SignUp: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    // 1. Validation basique
+    // Basic validation
     if (!agreed) {
       setError("You must agree to the Terms & Privacy Policy.");
       return;
@@ -55,7 +58,6 @@ const SignUp: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      // 2. Attente de la création du compte (await)
       const result = await signup({ fullName, email, password, confirmPassword });
 
       if (!result.success) {
@@ -66,18 +68,45 @@ const SignUp: React.FC = () => {
 
       setSuccess(true);
 
-      // 3. Connexion automatique immédiate avec await
-      const loginResult = await login(email, password);
-
-      if (loginResult.success) {
-        navigate("/dashboard");
-      } else {
-        navigate("/signin");
-      }
+      // Backend doesn't auto-authenticate after signup — a verification code
+      // is emailed instead. Password is kept in navigation state (never
+      // localStorage) so the user can be auto-logged-in once the code is
+      // verified, skipping /signin.
+      setTimeout(() => {
+        navigate("/verify-email", { state: { email, password } });
+      }, 900);
     } catch {
       setError("An unexpected error occurred. Please try again.");
-    } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setError(null);
+    setIsSocialLoading(true);
+    try {
+      const idToken = await getGoogleIdToken();
+      const result = await loginWithGoogle(idToken);
+      if (result.success) {
+        navigate("/dashboard");
+      } else {
+        setError(result.error ?? "Google sign-in failed. Please try again.");
+      }
+    } catch (err) {
+      console.error("Google sign-in error:", err);
+      setError("Google sign-in is currently unavailable. Please sign up with your email instead.");
+    } finally {
+      setIsSocialLoading(false);
+    }
+  };
+
+  const handleGithub = () => {
+    setError(null);
+    try {
+      redirectToGithubAuth();
+    } catch (err) {
+      console.error("GitHub sign-in error:", err);
+      setError("GitHub sign-in is currently unavailable. Please sign up with your email instead.");
     }
   };
 
@@ -138,7 +167,7 @@ const SignUp: React.FC = () => {
         )}
         {success && (
           <p className="mt-3 text-[13px] font-medium" style={{ color: "#16A34A" }}>
-            Account created! Redirecting you to your dashboard...
+            Account created! Check your inbox for a verification code...
           </p>
         )}
 
@@ -151,13 +180,25 @@ const SignUp: React.FC = () => {
           />
           <span>
             I agree to the{" "}
-            <a href="#" style={{ color: COLORS.primary }} className="font-medium hover:underline">
+            <Link
+              to="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: COLORS.primary }}
+              className="font-medium hover:underline"
+            >
               Terms
-            </a>{" "}
+            </Link>{" "}
             &{" "}
-            <a href="#" style={{ color: COLORS.primary }} className="font-medium hover:underline">
+            <Link
+              to="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: COLORS.primary }}
+              className="font-medium hover:underline"
+            >
               Privacy Policy
-            </a>
+            </Link>
           </span>
         </label>
 
@@ -180,8 +221,18 @@ const SignUp: React.FC = () => {
       </div>
 
       <div className="space-y-3">
-        <AuthSocialButton label="Continue with Google" icon={<IconGoogle />} />
-        <AuthSocialButton label="Continue with GitHub" icon={<IconGithub />} dark />
+        <AuthSocialButton
+          label={isSocialLoading ? "Connecting..." : "Continue with Google"}
+          icon={<IconGoogle />}
+          onClick={handleGoogle}
+          disabled={isSocialLoading}
+        />
+        <AuthSocialButton
+          label="Continue with GitHub"
+          icon={<IconGithub />}
+          dark
+          onClick={handleGithub}
+        />
       </div>
 
       <p className="text-center text-sm mt-7" style={{ color: COLORS.textMuted }}>

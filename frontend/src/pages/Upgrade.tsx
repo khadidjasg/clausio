@@ -1,10 +1,10 @@
-// src/pages/Upgrade.tsx
 import React, { useState } from "react";
 import { COLORS } from "../layouts/AuthLayout";
 import DashboardLayout from "../layouts/Dashboardlayout ";
 import PageBanner from "../components/Pagebanner ";
 import { useNavigate } from "react-router-dom";
 import { useSettings } from "../context/SettingsContext";
+import { useData } from "../context/DataContext";
 
 /* ---------- Icons ---------- */
 const IconUpgrade = () => (
@@ -54,42 +54,117 @@ type BillingCycle = "monthly" | "yearly";
 /* ---------- Page Upgrade ---------- */
 const Upgrade: React.FC = () => {
   const navigate = useNavigate();
-  // ✅ استخدام SettingsContext
-  const { plans, subscription, upgradePlan, getCurrentPlan } = useSettings();
+  // Using SettingsContext
+  const { plans, subscription, upgradePlan, renewSubscription, getCurrentPlan, isLoading: isSettingsLoading } = useSettings();
+  const { refreshActivity } = useData();
 
   const [billingCycle, setBillingCycle] = useState<BillingCycle>(subscription.billingCycle);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("pro");
 
-  // ✅ الحصول على الخطة المختارة
+  // Checkout form is fully simulated -- no card is charged and the backend
+  // subscribe endpoint never touches a real payment provider (apps/billing/plans.py).
+  // Fields are still validated client-side so the flow feels like a real checkout.
+  const [cardName, setCardName] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvc, setCardCvc] = useState("");
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isRenewing, setIsRenewing] = useState(false);
+
+  // Backend never auto-flips status to "expired" (no cron job), so it's also
+  // derived from endDate here. Guarded on isSettingsLoading because the
+  // placeholder subscription's endDate is the epoch, which would otherwise
+  // show a false "expired" banner before the real subscription loads.
+  const isSubscriptionExpired =
+    !isSettingsLoading &&
+    (subscription.status === "expired" ||
+      (!!subscription.endDate && new Date(subscription.endDate).getTime() < Date.now()));
+
+  const formatCardNumber = (value: string) =>
+    value
+      .replace(/\D/g, "")
+      .slice(0, 16)
+      .replace(/(.{4})/g, "$1 ")
+      .trim();
+
+  const formatExpiry = (value: string) => {
+    const digits = value.replace(/\D/g, "").slice(0, 4);
+    return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+  };
+
+  const isPaymentValid =
+    cardName.trim().length > 1 &&
+    cardNumber.replace(/\s/g, "").length === 16 &&
+    /^\d{2}\/\d{2}$/.test(cardExpiry) &&
+    cardCvc.length >= 3;
+
+  const handleRenewNow = async () => {
+    setIsRenewing(true);
+    try {
+      await renewSubscription();
+      // The backend logs a "Subscription renewed" activity entry as a
+      // side-effect -- refresh the feed so it shows up immediately instead
+      // of only after a manual reload.
+      void refreshActivity();
+    } finally {
+      setIsRenewing(false);
+    }
+  };
+
+  // Get the selected plan
   const getSelectedPlan = () => {
     return plans.find(plan => plan.id === selectedPlanId) || plans[1] || plans[0];
   };
 
-  // ✅ تحديث الأسعار بناءً على دورة الفوترة
+  // Update pricing based on billing cycle
   const getPlanPrice = (plan: typeof plans[0]) => {
     if (billingCycle === "monthly") {
       return plan.price;
     }
-    // خصم 20% للخطة السنوية
+    // 20% discount for the yearly plan
     return Math.round(plan.price * 12 * 0.8);
   };
 
   const handleSubscribe = (planId: string) => {
     setSelectedPlanId(planId);
-    // ✅ تخزين دورة الفوترة المختارة
+    // Store the selected billing cycle
     setIsModalOpen(true);
   };
 
-  const handleConfirmSubscribe = () => {
-    // ✅ استخدام upgradePlan من Context
-    upgradePlan(selectedPlanId, billingCycle);
+  const handleConfirmSubscribe = async () => {
+    const plan = getSelectedPlan();
+    // Free plan (Starter): nothing to charge, skip the fake checkout entirely.
+    if (plan.price === 0) {
+      await upgradePlan(selectedPlanId, billingCycle);
+      // The backend logs a "Plan changed" activity entry as a side-effect --
+      // refresh the feed so it shows up immediately instead of only after a
+      // manual reload.
+      void refreshActivity();
+      setIsModalOpen(false);
+      navigate("/dashboard");
+      return;
+    }
+
+    if (!isPaymentValid) return;
+
+    setIsProcessingPayment(true);
+    // Simulate a real payment round-trip (card auth + capture). No card
+    // data ever leaves the browser -- see apps/billing/plans.py for why
+    // the backend deliberately never touches a real payment provider yet.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await upgradePlan(selectedPlanId, billingCycle);
+    void refreshActivity();
+    setIsProcessingPayment(false);
     setIsModalOpen(false);
-    // ✅ توجيه المستخدم إلى لوحة التحكم
+    setCardName("");
+    setCardNumber("");
+    setCardExpiry("");
+    setCardCvc("");
     navigate("/dashboard");
   };
 
-  // ✅ أيقونات الخطط
+  // Plan icons
   const getPlanIcon = (iconName: string) => {
     switch (iconName) {
       case "sparkle":
@@ -104,7 +179,13 @@ const Upgrade: React.FC = () => {
   };
 
   const currentPlan = getSelectedPlan();
-  const isCurrentPlan = (planId: string) => subscription.planId === planId;
+  // A plan card only counts as "current" if the id AND the billing cycle
+  // being viewed match the actual active subscription -- otherwise toggling
+  // to "Yearly" while on a Monthly plan made the Yearly card look active too.
+  const isCurrentPlan = (planId: string) =>
+    subscription.planId === planId &&
+    subscription.billingCycle === billingCycle &&
+    subscription.status === "active";
 
   return (
     <DashboardLayout active="settings">
@@ -296,6 +377,36 @@ const Upgrade: React.FC = () => {
         subtitle="Upgrade your workspace to unlock advanced AI capabilities and higher limits."
       />
 
+      {/* Expired subscription warning */}
+      {isSubscriptionExpired && (
+        <div
+          className="mb-6 rounded-2xl px-5 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+          style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}
+        >
+          <div className="flex items-center gap-3">
+            <span style={{ color: "#B91C1C" }}>
+              <IconClose />
+            </span>
+            <div>
+              <p className="text-sm font-semibold" style={{ color: "#B91C1C" }}>
+                Your {getCurrentPlan()?.name || subscription.planId} plan has expired
+              </p>
+              <p className="text-xs mt-0.5" style={{ color: "#B91C1C" }}>
+                Start your subscription again now to keep your {billingCycle} access active.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleRenewNow}
+            disabled={isRenewing}
+            className="rounded-xl px-5 py-2.5 text-sm font-semibold text-white flex-none disabled:opacity-60"
+            style={{ background: "#B91C1C" }}
+          >
+            {isRenewing ? "Starting..." : "Start again now"}
+          </button>
+        </div>
+      )}
+
       {/* Billing Toggle */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
         <div className="billing-toggle">
@@ -385,12 +496,6 @@ const Upgrade: React.FC = () => {
                   <span className="cursive-label">Projects</span>
                   <span className="font-medium" style={{ color: COLORS.text }}>
                     {plan.limits.projects === 'unlimited' ? '♾️ Unlimited' : plan.limits.projects}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b" style={{ borderColor: "#f1f5f9" }}>
-                  <span className="cursive-label">Team Members</span>
-                  <span className="font-medium" style={{ color: COLORS.text }}>
-                    {plan.limits.teamMembers === 'unlimited' ? '♾️ Unlimited' : plan.limits.teamMembers}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b" style={{ borderColor: "#f1f5f9" }}>
@@ -495,16 +600,75 @@ const Upgrade: React.FC = () => {
                 </div>
               </div>
 
+              {/* Fake-but-realistic checkout form -- collected and validated
+                  client-side, never sent anywhere; simulates a real card
+                  charge before the (also fake) backend activation call. */}
+              {currentPlan && currentPlan.price > 0 && (
+                <div className="mt-6 text-left">
+                  <p className="cursive-label text-xs mb-2" style={{ color: COLORS.textMuted }}>
+                    Card details
+                  </p>
+                  <input
+                    type="text"
+                    placeholder="Name on card"
+                    value={cardName}
+                    onChange={(e) => setCardName(e.target.value)}
+                    disabled={isProcessingPayment}
+                    className="w-full rounded-xl px-4 py-2.5 text-sm border mb-2"
+                    style={{ borderColor: "#E5E9EC" }}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="1234 5678 9012 3456"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                    disabled={isProcessingPayment}
+                    className="w-full rounded-xl px-4 py-2.5 text-sm border mb-2"
+                    style={{ borderColor: "#E5E9EC" }}
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="MM/YY"
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                      disabled={isProcessingPayment}
+                      className="flex-1 rounded-xl px-4 py-2.5 text-sm border"
+                      style={{ borderColor: "#E5E9EC" }}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="CVC"
+                      value={cardCvc}
+                      onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      disabled={isProcessingPayment}
+                      className="flex-1 rounded-xl px-4 py-2.5 text-sm border"
+                      style={{ borderColor: "#E5E9EC" }}
+                    />
+                  </div>
+                  <p className="text-[11px] mt-2" style={{ color: COLORS.textMuted }}>
+                    This is a simulated checkout for demo purposes -- no real card is charged.
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-3 mt-6">
                 <button
                   onClick={handleConfirmSubscribe}
-                  className="btn-subscribe flex-1 rounded-xl px-6 py-3 text-white text-sm font-semibold"
+                  disabled={
+                    isProcessingPayment || (!!currentPlan && currentPlan.price > 0 && !isPaymentValid)
+                  }
+                  className="btn-subscribe flex-1 rounded-xl px-6 py-3 text-white text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Confirm & Upgrade
+                  {isProcessingPayment ? "Processing payment..." : "Confirm & Upgrade"}
                 </button>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 rounded-xl px-6 py-3 text-sm font-semibold border transition-all duration-300 hover:bg-gray-50"
+                  disabled={isProcessingPayment}
+                  className="flex-1 rounded-xl px-6 py-3 text-sm font-semibold border transition-all duration-300 hover:bg-gray-50 disabled:opacity-60"
                   style={{ borderColor: "#E5E9EC", color: COLORS.text }}
                 >
                   Cancel

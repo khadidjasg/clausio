@@ -15,6 +15,10 @@ import {
   suggestedPrompts,
 } from "../mock/aiContractGenerator";
 import { useEditor, DocumentSection } from "../context/EditorContext";
+import { useData } from "../context/DataContext";
+import { useSettings } from "../context/SettingsContext";
+import { depositsApi, DepositSourceType } from "../api/deposits.api";
+import { AxiosError } from "axios";
 
 // All icons come from "lucide-react".
 // Make sure it is installed: npm install lucide-react
@@ -270,18 +274,34 @@ interface UploadFile {
   name: string;
   type: "audio" | "video" | "whatsapp";
   size: number;
+  /** The actual File object -- required for FormData upload to the backend. */
+  file: File;
 }
 
 /* ---------- Main Component ---------- */
 const AIContractGenerator: React.FC = () => {
   const navigate = useNavigate();
   const { setActiveContract } = useEditor();
+  const { projects } = useData();
+  // Plan-aware guidance for the live WhatsApp webhook explainer below.
+  // Real enforcement lives in the backend webhook handler
+  // (core/services/whatsapp_webhook.py); this is UI-only.
+  const { getCurrentPlan } = useSettings();
   const [pageState, setPageState] = useState<"upload" | "processing" | "chat">("upload");
 
   // Upload State
   const [uploadedFiles, setUploadedFiles] = useState<UploadFile[]>([]);
   const [prompt, setPrompt] = useState("");
   const [showUploadWarning, setShowUploadWarning] = useState(false);
+
+  // Target project: a Deposit must be linked to an existing project
+  // (backend constraint). The user picks from their real projects.
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+  const [showProjectWarning, setShowProjectWarning] = useState(false);
+
+  // Real upload (deposits): tracks progress and backend errors.
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Processing State
   const [steps, setSteps] = useState<ProcessingStep[]>(initialProcessingSteps);
@@ -325,6 +345,7 @@ const AIContractGenerator: React.FC = () => {
       name: file.name,
       type,
       size: file.size,
+      file,
     }));
     setUploadedFiles((prev) => [...prev, ...newFiles]);
   };
@@ -336,12 +357,55 @@ const AIContractGenerator: React.FC = () => {
 
   const canGenerate = uploadedFiles.length > 0;
 
+  function getUploadErrorMessage(err: unknown): string {
+    if (err instanceof AxiosError && err.response?.data) {
+      const data = err.response.data as Record<string, unknown>;
+      const firstKey = Object.keys(data)[0];
+      if (firstKey && Array.isArray(data[firstKey])) {
+        return String((data[firstKey] as unknown[])[0]);
+      }
+      if (typeof data.detail === "string") return data.detail;
+    }
+    return "Upload failed. Please check your file and try again.";
+  }
+
   // Handle generate contract
   const handleGenerateContract = async () => {
+    if (!selectedProjectId) {
+      setShowProjectWarning(true);
+      return;
+    }
     if (!canGenerate) {
       setShowUploadWarning(true);
       return;
     }
+    setShowProjectWarning(false);
+    setShowUploadWarning(false);
+    setUploadError(null);
+
+    // 1) Real file upload → creates Deposits on the backend.
+    // The AI pipeline (transcription + spec generation) is mocked here;
+    // the actual orchestration lives in the backend AI service.
+    setIsUploading(true);
+    try {
+      for (const uploadedFile of uploadedFiles) {
+        if (uploadedFile.type === "whatsapp") {
+          await depositsApi.importWhatsappExport(selectedProjectId, uploadedFile.file);
+        } else {
+          await depositsApi.createDeposit(
+            selectedProjectId,
+            uploadedFile.file,
+            uploadedFile.type as DepositSourceType
+          );
+        }
+      }
+    } catch (err) {
+      setIsUploading(false);
+      setUploadError(getUploadErrorMessage(err));
+      return;
+    }
+    setIsUploading(false);
+
     setPageState("processing");
     await simulateProcessing();
   };
@@ -407,13 +471,9 @@ const AIContractGenerator: React.FC = () => {
     setActiveSectionIndex(index);
   };
 
-  // Handle save contract -- this is the bridge to DocumentEditor via
-  // EditorContext. Instead of just navigating, we first turn the
-  // generated ContractSection[] (id/title/content) into the richer
-  // DocumentSection[] shape DocumentEditor expects (id/title/content/
-  // type/align), store it as the "active contract" in EditorContext,
-  // then navigate. DocumentEditor picks it up from context instead of
-  // falling back to its own hardcoded INITIAL_SECTIONS.
+  // Bridges generated ContractSection[] to DocumentEditor via EditorContext.
+  // Converts the flat shape into the richer DocumentSection[] the editor
+  // expects, stores it as the active contract, then navigates.
   const handleSaveContract = () => {
     if (contractData.length === 0) return;
 
@@ -429,6 +489,8 @@ const AIContractGenerator: React.FC = () => {
       ? `${prompt.trim().slice(0, 60)} - Project Specification`
       : "AI-Generated Project Specification";
 
+    const linkedProject = projects.find((p) => p.id === selectedProjectId);
+
     setActiveContract({
       title: derivedTitle,
       sections,
@@ -438,6 +500,11 @@ const AIContractGenerator: React.FC = () => {
       language: "English",
       source: "ai-generated",
       createdAt: new Date().toISOString(),
+      // Tags the draft to the originating project so the editor's
+      // project selector opens pre-filled instead of "No project linked".
+      projectId: linkedProject?.id,
+      projectName: linkedProject?.name,
+      clientName: linkedProject?.clientName,
     });
 
     navigate("/document-editor");
@@ -449,6 +516,8 @@ const AIContractGenerator: React.FC = () => {
     setUploadedFiles([]);
     setPrompt("");
     setShowUploadWarning(false);
+    setShowProjectWarning(false);
+    setUploadError(null);
     setSteps(initialProcessingSteps);
     setOverallProgress(0);
     setMessages([initialAssistantMessage]);
@@ -725,6 +794,53 @@ const AIContractGenerator: React.FC = () => {
                 </span>
               </div>
 
+              {/* Project selection -- mandatory on the backend (Deposit.project). */}
+              <div className="mb-6">
+                <label className="text-sm font-medium mb-1.5 block flex items-center gap-2" style={{ color: COLORS.dark }}>
+                  <Icon name="file" className="w-4 h-4" />
+                  Project
+                </label>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => {
+                    setSelectedProjectId(e.target.value);
+                    setShowProjectWarning(false);
+                  }}
+                  className="w-full rounded-xl border p-3 text-sm focus:outline-none transition-all"
+                  style={{
+                    borderColor: showProjectWarning ? "#F59E0B" : "#e2e8f0",
+                    background: "white",
+                    color: COLORS.dark,
+                  }}
+                >
+                  <option value="">Select a project...</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {p.clientName}
+                    </option>
+                  ))}
+                </select>
+                {showProjectWarning && (
+                  <p className="mt-2 text-sm" style={{ color: "#92400E" }}>
+                    Please select which project these sources belong to.
+                  </p>
+                )}
+                {projects.length === 0 && (
+                  <p className="mt-2 text-sm" style={{ color: COLORS.textMuted }}>
+                    You don't have any projects yet.{" "}
+                    <button
+                      type="button"
+                      onClick={() => navigate("/projects/new")}
+                      className="underline font-medium"
+                      style={{ color: COLORS.primary }}
+                    >
+                      Create one first
+                    </button>
+                    .
+                  </p>
+                )}
+              </div>
+
               {/* Dropzone */}
               <div
                 className={`dropzone rounded-xl p-8 text-center mb-4 ${showUploadWarning ? "shake" : ""}`}
@@ -749,7 +865,7 @@ const AIContractGenerator: React.FC = () => {
                   multiple
                   className="hidden"
                   onChange={(e) => handleFileUpload(e.target.files, "audio")}
-                  accept="audio/*,video/*,.txt,.csv,.json"
+                  accept="audio/*,video/*"
                 />
                 <Icon name="upload" className="w-8 h-8" />
                 <p className="mt-3 font-medium" style={{ color: COLORS.dark }}>
@@ -768,6 +884,17 @@ const AIContractGenerator: React.FC = () => {
                 >
                   <Icon name="alert" className="w-4 h-4" />
                   Please upload at least one audio, video, or WhatsApp file before generating the contract.
+                </div>
+              )}
+
+              {/* Real upload error (from the backend) */}
+              {uploadError && (
+                <div
+                  className="flex items-center gap-2 rounded-xl px-4 py-3 mb-4 text-sm"
+                  style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C" }}
+                >
+                  <Icon name="alert" className="w-4 h-4" />
+                  {uploadError}
                 </div>
               )}
 
@@ -794,12 +921,78 @@ const AIContractGenerator: React.FC = () => {
                   style={{ borderColor: "#e2e8f0" }}
                   onClick={() => document.getElementById("whatsapp-input")?.click()}
                 >
-                  <input id="whatsapp-input" type="file" accept=".txt,.csv,.json" multiple className="hidden" onChange={(e) => handleFileUpload(e.target.files, "whatsapp")} />
-                  <Icon name="whatsapp" className="w-4 h-4" /> Upload WhatsApp Export
+                  <input id="whatsapp-input" type="file" accept=".zip" multiple className="hidden" onChange={(e) => handleFileUpload(e.target.files, "whatsapp")} />
+                  <Icon name="whatsapp" className="w-4 h-4" /> Upload WhatsApp Export (.zip)
                 </button>
               </div>
 
-              {/* Uploaded files list */}
+              {/* Live WhatsApp webhook explainer -- plan-aware.
+                  The manual ".zip export" button above works on every plan;
+                  this block explains the live alternative and its requirements. */}
+              {(() => {
+                const plan = getCurrentPlan();
+                const hasLiveWebhook =
+                  plan?.features.some(
+                    (f) => f.label === "Live WhatsApp webhook" && f.included
+                  ) ?? false;
+
+                return (
+                  <div
+                    className="mb-4 p-4 rounded-xl border flex items-start gap-3"
+                    style={{
+                      borderColor: hasLiveWebhook ? "#16A34A30" : "#e2e8f0",
+                      background: hasLiveWebhook ? "#16A34A08" : "#f8fafc",
+                    }}
+                  >
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                      style={{ background: hasLiveWebhook ? "#16A34A1A" : `${COLORS.primary}14` }}
+                    >
+                      <Icon
+                        name="whatsapp"
+                        className="w-4 h-4"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium flex items-center gap-2" style={{ color: COLORS.dark }}>
+                        Live WhatsApp webhook
+                        {hasLiveWebhook && (
+                          <span
+                            className="text-[11px] font-semibold rounded-full px-2 py-0.5"
+                            style={{ background: "#16A34A1A", color: "#16A34A" }}
+                          >
+                            Active on your plan
+                          </span>
+                        )}
+                      </p>
+                      {hasLiveWebhook ? (
+                        <p className="text-[13px] mt-1 leading-relaxed" style={{ color: COLORS.textMuted }}>
+                          No need to manually export and upload a chat: once a client's phone
+                          number is saved on their profile, every message they send on WhatsApp
+                          is captured automatically and turned into a deposit here. Just make
+                          sure the client's number is set on their <strong>Client</strong> page,
+                          in international format (e.g. +213612345678).
+                        </p>
+                      ) : (
+                        <p className="text-[13px] mt-1 leading-relaxed" style={{ color: COLORS.textMuted }}>
+                          Instead of exporting and uploading a WhatsApp chat by hand every time,
+                          Pro and Business workspaces get every new message from a client
+                          delivered here automatically, in real time.{" "}
+                          <button
+                            type="button"
+                            onClick={() => navigate("/upgrade")}
+                            className="font-semibold underline underline-offset-2"
+                            style={{ color: COLORS.primary }}
+                          >
+                            Upgrade your plan
+                          </button>{" "}
+                          to turn it on for this workspace.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
               {uploadedFiles.length > 0 && (
                 <div className="mb-4 p-4 rounded-xl" style={{ background: "#f8fafc" }}>
                   <p className="text-sm font-medium mb-2 flex items-center gap-2" style={{ color: COLORS.dark }}>
@@ -852,15 +1045,16 @@ const AIContractGenerator: React.FC = () => {
               {/* Generate button */}
               <button
                 onClick={handleGenerateContract}
-                className="w-full py-3.5 rounded-xl text-white font-semibold text-base transition-all hover:scale-[1.01] flex items-center justify-center gap-2"
+                disabled={isUploading}
+                className="w-full py-3.5 rounded-xl text-white font-semibold text-base transition-all hover:scale-[1.01] flex items-center justify-center gap-2 disabled:cursor-wait disabled:hover:scale-100"
                 style={{
                   background: canGenerate ? `linear-gradient(135deg, ${COLORS.dark}, ${COLORS.primary})` : "#cbd5e1",
                   boxShadow: canGenerate ? `0 4px 20px ${COLORS.primary}30` : "none",
-                  cursor: canGenerate ? "pointer" : "not-allowed",
+                  cursor: canGenerate && !isUploading ? "pointer" : "not-allowed",
                 }}
               >
                 <Icon name="zap" className="w-5 h-5" />
-                Generate Contract
+                {isUploading ? "Uploading sources..." : "Generate Contract"}
               </button>
             </div>
           </div>

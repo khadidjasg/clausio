@@ -5,7 +5,7 @@ import DashboardLayout from "../layouts/Dashboardlayout ";
 import { useData } from "../context/DataContext";
 import { ProjectStatus } from "../types";
 
-/* ---------- Icônes ---------- */
+/* ---------- Icons ---------- */
 const IconPlus = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2">
     <path d="M12 5v14M5 12h14" strokeLinecap="round" />
@@ -20,12 +20,6 @@ const IconUploadCloud = ({ color = COLORS.dark }: { color?: string }) => (
 const IconFolder = ({ color }: { color: string }) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8">
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" strokeLinejoin="round" />
-  </svg>
-);
-const IconFileText = ({ color }: { color: string }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeLinejoin="round" />
-    <path d="M14 2v6h6M8 13h8M8 17h5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 const IconLoader = ({ color }: { color: string }) => (
@@ -96,15 +90,13 @@ const IconPdf = ({ color }: { color: string }) => (
   </svg>
 );
 
-/* ---------- Mappers: transforment les données "pures" (venant de useData())
-   en éléments visuels (icônes, couleurs, styles) utilisés par l'UI ---------- */
+/* ---------- Mappers: transform "pure" data (from useData()) into
+   visual elements (icons, colors, styles) used by the UI ---------- */
 
 const STAT_VISUALS: Record<string, { icon: React.ReactNode; iconBg: string }> = {
   "stat-total-projects": { icon: <IconFolder color={COLORS.primary} />, iconBg: `${COLORS.primary}1A` },
-  "stat-active-projects": { icon: <IconFileText color={COLORS.coral} />, iconBg: `${COLORS.coral}1A` },
   "stat-completed-projects": { icon: <IconCheckCircle color="#16A34A" />, iconBg: "#16A34A1A" },
   "stat-draft-projects": { icon: <IconLoader color={COLORS.sand} />, iconBg: `${COLORS.sand}22` },
-  "stat-ai-generations": { icon: <IconSparklesSm color={COLORS.coral} />, iconBg: `${COLORS.coral}1A` },
   "stat-total-clients": { icon: <IconUsers color={COLORS.primary} />, iconBg: `${COLORS.primary}1A` },
 };
 
@@ -136,7 +128,7 @@ const QUICK_ACTION_ICONS: Record<string, { icon: React.ReactNode; iconBg: string
   users: { icon: <IconUsers color="#16A34A" />, iconBg: "#16A34A1A" },
 };
 
-// Couleur d'avatar client, dérivée simplement du nom (pour rester déterministe)
+// Client avatar color, derived simply from the name (to stay deterministic)
 const CLIENT_COLORS = [COLORS.dark, "#C0392B", COLORS.sand, COLORS.primary, COLORS.coral];
 const clientColorFor = (name: string) => {
   const idx = name.charCodeAt(0) % CLIENT_COLORS.length;
@@ -243,9 +235,9 @@ const Dashboard: React.FC = () => {
         }
       `}</style>
 
-      {/* Welcome banner avec style décoratif et background amélioré */}
+      {/* Welcome banner with decorative style and enhanced background */}
       <div
-        className="rounded-3xl p-8 lg:p-10 relative overflow-hidden mb-6 glass-dash"
+        className="rounded-3xl p-5 sm:p-8 lg:p-10 relative overflow-hidden mb-6 glass-dash"
         style={{
           background: `
             radial-gradient(60% 80% at 15% 20%, ${COLORS.primary}20 0%, rgba(255,255,255,0) 60%),
@@ -255,12 +247,12 @@ const Dashboard: React.FC = () => {
           borderColor: "rgba(255,255,255,0.6)",
         }}
       >
-        {/* Éléments décoratifs flottants */}
+        {/* Floating decorative elements */}
         <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full blur-3xl" style={{ background: COLORS.coral, opacity: 0.15 }} />
         <div className="absolute -top-8 -left-8 w-32 h-32 rounded-full blur-3xl" style={{ background: COLORS.primary, opacity: 0.12 }} />
         <div className="absolute bottom-0 left-1/2 w-48 h-48 rounded-full blur-3xl" style={{ background: COLORS.beige, opacity: 0.1 }} />
 
-        {/* Petites bulles décoratives */}
+        {/* Small decorative bubbles */}
         <div className="absolute top-4 right-20 w-2 h-2 rounded-full bubble-float" style={{ background: COLORS.coral, opacity: 0.3 }} />
         <div className="absolute bottom-12 left-16 w-3 h-3 rounded-full bubble-float" style={{ background: COLORS.primary, opacity: 0.2, animationDelay: "1s" }} />
         <div className="absolute top-1/3 right-12 w-1.5 h-1.5 rounded-full bubble-float" style={{ background: COLORS.sand, opacity: 0.25, animationDelay: "2s" }} />
@@ -299,8 +291,8 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Stats — dashboardStats calculées en direct depuis useData() */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+      {/* Stats -- dashboardStats computed live from useData() */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6">
         {dashboardStats.map((s) => {
           const visuals = STAT_VISUALS[s.id];
           return (
@@ -340,11 +332,11 @@ const Dashboard: React.FC = () => {
 
       {/* Recent projects + activity */}
       <div className="grid lg:grid-cols-3 gap-6 mb-6">
-        {/* Recent projects table — recentProjects calculés en direct depuis useData() */}
-        <div className="lg:col-span-2 rounded-2xl border bg-white/80 backdrop-blur-sm glass-dash p-6" style={{ borderColor: "rgba(233,237,240,0.6)" }}>
+        {/* Recent projects table -- recentProjects computed live from useData() */}
+        <div className="lg:col-span-2 rounded-2xl border bg-white/80 backdrop-blur-sm glass-dash p-4 sm:p-6 min-w-0" style={{ borderColor: "rgba(233,237,240,0.6)" }}>
           <div className="flex items-center justify-between mb-5">
-            <div>
-              <h2 className="cursive-dash-title text-[17px] font-semibold" style={{ color: "#151f27" }}>
+            <div className="min-w-0">
+              <h2 className="cursive-dash-title text-[17px] font-semibold truncate" style={{ color: "#151f27" }}>
                 Recent Projects
               </h2>
               <p className="cursive-dash-sub text-[13px]" style={{ color: COLORS.textMuted }}>
@@ -353,15 +345,15 @@ const Dashboard: React.FC = () => {
             </div>
             <button
               onClick={() => navigate("/projects")}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium rounded-full border px-3.5 py-1.5 transition-all hover:scale-105 hover:bg-white/50"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium rounded-full border px-3.5 py-1.5 transition-all hover:scale-105 hover:bg-white/50 shrink-0"
               style={{ borderColor: "#E5E9EC", color: COLORS.text }}
             >
               View all <IconExternal />
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[560px]">
+          <div className="overflow-x-auto w-full">
+            <table className="w-full text-left border-collapse min-w-full sm:min-w-[560px]">
               <thead>
               <tr className="cursive-dash-label text-[11px] uppercase tracking-wider" style={{ color: COLORS.textMuted }}>
                 <th className="pb-3 font-medium">Project</th>
@@ -378,16 +370,16 @@ const Dashboard: React.FC = () => {
                   className="border-t project-row cursor-pointer"
                   style={{ borderColor: "#F1F3F5" }}
                 >
-                  <td className="py-3.5 pr-4">
-                    <div className="flex items-center gap-3">
+                  <td className="py-2.5 sm:py-3.5 pr-2 sm:pr-4">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div
                         className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                         style={{ background: `${COLORS.primary}14` }}
                       >
                         <IconDoc color={COLORS.primary} />
                       </div>
-                      <div>
-                        <div className="cursive-dash-title text-[14px] font-medium" style={{ color: COLORS.text }}>
+                      <div className="min-w-0">
+                        <div className="cursive-dash-title text-[14px] font-medium truncate" style={{ color: COLORS.text }}>
                           {p.name}
                         </div>
                         <div className="cursive-dash-sub text-[12px]" style={{ color: COLORS.textMuted }}>
@@ -396,35 +388,35 @@ const Dashboard: React.FC = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="py-3.5 pr-4">
-                    <div className="flex items-center gap-2">
+                  <td className="py-2.5 sm:py-3.5 pr-2 sm:pr-4">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[11px] font-semibold"
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
                         style={{ background: clientColorFor(p.clientName) }}
                       >
                         {p.clientName[0]}
                       </div>
-                      <span className="cursive-dash-sub text-[14px]" style={{ color: COLORS.text }}>
+                      <span className="cursive-dash-sub text-[14px] truncate" style={{ color: COLORS.text }}>
                           {p.clientName}
                         </span>
                     </div>
                   </td>
-                  <td className="py-3.5 pr-4">
+                  <td className="py-2.5 sm:py-3.5 pr-2 sm:pr-4">
                       <span
-                        className="inline-flex items-center gap-1.5 text-[12.5px] rounded-full px-2.5 py-1"
+                        className="inline-flex items-center gap-1.5 text-[12.5px] rounded-full px-2.5 py-1 whitespace-nowrap"
                         style={{ background: "#F1F3F5", color: COLORS.textMuted }}
                       >
                         {SOURCE_ICONS[p.source]}
                         {p.source}
                       </span>
                   </td>
-                  <td className="py-3.5">
+                  <td className="py-2.5 sm:py-3.5">
                       <span
-                        className="inline-flex items-center gap-1.5 text-[13px] font-medium cursive-dash-sub"
+                        className="inline-flex items-center gap-1.5 text-[13px] font-medium cursive-dash-sub whitespace-nowrap"
                         style={{ color: STATUS_STYLES[p.status].text }}
                       >
                         <span
-                          className="w-1.5 h-1.5 rounded-full"
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ background: STATUS_STYLES[p.status].dot }}
                         />
                         {p.status}
@@ -444,14 +436,14 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Recent activity — recentActivity venant de useData() (mise à jour à chaque action) */}
-        <div className="rounded-2xl border bg-white/80 backdrop-blur-sm glass-dash p-6" style={{ borderColor: "rgba(233,237,240,0.6)" }}>
+        {/* Recent activity -- recentActivity from useData() (updated on every action) */}
+        <div className="rounded-2xl border bg-white/80 backdrop-blur-sm glass-dash p-4 sm:p-6 min-w-0" style={{ borderColor: "rgba(233,237,240,0.6)" }}>
           <div className="flex items-center justify-between mb-5">
             <h2 className="cursive-dash-title text-[17px] font-semibold" style={{ color: "#151f27" }}>
               Recent Activity
             </h2>
             <span
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium rounded-full px-2.5 py-1"
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium rounded-full px-2.5 py-1 shrink-0"
               style={{ background: "#16A34A14", color: "#16A34A" }}
             >
               <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#16A34A" }} />
@@ -474,7 +466,7 @@ const Dashboard: React.FC = () => {
                     {visuals?.icon}
                   </div>
                   <div className="min-w-0">
-                    <div className="cursive-dash-title text-[14px] font-medium" style={{ color: COLORS.text }}>
+                    <div className="cursive-dash-title text-[14px] font-medium truncate" style={{ color: COLORS.text }}>
                       {a.title}
                     </div>
                     <div className="cursive-dash-sub text-[13px] truncate" style={{ color: COLORS.textMuted }}>
@@ -495,7 +487,7 @@ const Dashboard: React.FC = () => {
           </div>
 
           <button
-            onClick={() => navigate("/history")}
+            onClick={() => navigate("/activity")}
             className="w-full mt-6 rounded-xl py-2.5 text-sm font-semibold border transition-all hover:scale-[1.02] bg-white/50 hover:bg-white/70"
             style={{ borderColor: "#E5E9EC", color: COLORS.text }}
           >
@@ -504,12 +496,12 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick actions — quickActions venant de useData() */}
+      {/* Quick actions -- quickActions from useData() */}
       <div>
         <h2 className="cursive-dash-title text-[17px] font-semibold mb-4" style={{ color: "#151f27" }}>
           Quick Actions ✦
         </h2>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {quickActions.map((q) => {
             const visuals = QUICK_ACTION_ICONS[q.icon];
             return (

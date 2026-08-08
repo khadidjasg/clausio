@@ -532,7 +532,7 @@ const History: React.FC = () => {
                 </p>
 
                 {/* Meta info */}
-                <div className="flex items-center gap-3 text-xs mb-3" style={{ color: COLORS.textMuted }}>
+                <div className="flex items-center gap-3 text-xs mb-3 flex-wrap" style={{ color: COLORS.textMuted }}>
                   <span className="flex items-center gap-1">
                     <IconFileText />
                     {contract.type}
