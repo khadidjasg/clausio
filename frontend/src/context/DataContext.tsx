@@ -1,24 +1,11 @@
-// src/context/DataContext.tsx
 /* eslint-disable react-refresh/only-export-components */
 
 /**
- * ------------------------------------------------------------------
- * DATA CONTEXT & PROVIDER
- * ------------------------------------------------------------------
+ * Data Context — core state layer for projects, clients, contracts and activity.
  *
- * Ce Context est le cœur de la gestion des données de l'application.
- * Il orchestre :
- * - Les Projets (Projects)
- * - Les Clients
- * - Les Contrats / Spécifications (Contracts)
- * - Le flux d'activités récentes (Recent Activity Feed)
- * - Les statistiques calculées pour le Tableau de bord (Dashboard Stats)
- *
- * Fonctionnalité clef (Mock Switcher) :
- * Grâce à VITE_USE_MOCK_DATA, il bascule automatiquement entre :
- * - Mode Mock (Local Storage + Données de test)
- * - Mode API (Serveur Backend réel via dataApi)
- * ------------------------------------------------------------------
+ * Projects, clients and activity are backed by the real Django backend.
+ * Contracts stay on localStorage until the AI pipeline's Specification model
+ * is wired to a compatible endpoint (see USE_MOCK_CONTRACTS).
  */
 
 import React, {
@@ -38,56 +25,57 @@ import {
   RecentActivity,
   QuickAction,
 } from "../types";
-import { projects as seedProjects } from "../mock/projects";
-import { clients as seedClients } from "../mock/clients";
 import { initialContracts as seedContracts } from "../mock/history";
-import { initialRecentActivity, quickActionsList } from "../mock/dashboard";
+import { quickActionsList } from "../config/quickActions";
 import { dataApi } from "../api/data.api";
+import { useAuth } from "./AuthContext";
 
-// ===================== CONFIGURATION & MOCK SWITCHER =====================
-// Détermine si l'application fonctionne avec le serveur réel ou des données locales.
-const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_DATA === "true" || true;
+// Contracts have no compatible backend endpoint yet.
+const USE_MOCK_CONTRACTS = true;
 
-// Clés d'accès au stockage local (LocalStorage)
-const PROJECTS_STORAGE_KEY = "app_projects";
-const CLIENTS_STORAGE_KEY = "app_clients";
 const CONTRACTS_STORAGE_KEY = "app_contracts";
-const ACTIVITY_STORAGE_KEY = "app_activity";
+// Mirrors the backend cap (apps/activity/services.py::MAX_ACTIVITIES_PER_USER).
+const MAX_ACTIVITIES_STORED = 15;
+const LAST_SEEN_ACTIVITY_KEY = "app_last_seen_activity_id";
 
-// ===================== INTERFACE CONTEXT =====================
+// ===================== CONTEXT INTERFACE =====================
 interface DataContextType {
-  // États
+  // State
   projects: Project[];
   clients: Client[];
   contracts: Contract[];
   recentActivity: RecentActivity[];
   isLoading: boolean;
-  isMockMode: boolean; // Indique à l'application quel mode est actif
 
-  // Dashboard — Valeurs dérivées/calculées
+  hasUnreadActivity: boolean;
+  markActivityAsSeen: () => void;
+
+  // Dashboard
   dashboardStats: DashboardStat[];
   recentProjects: RecentProject[];
   quickActions: QuickAction[];
 
-  // Actions Dashboard
   addActivity: (activity: Omit<RecentActivity, "id">) => Promise<RecentActivity>;
+  refreshActivity: () => Promise<void>;
 
-  // Actions Projets
+  // Project actions
   addProject: (
     project: Omit<Project, "id" | "createdAt" | "updatedAt">
   ) => Promise<Project>;
   updateProject: (id: string, updates: Partial<Project>) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
+  deleteAllProjects: () => Promise<number>;
   getProjectById: (id: string) => Project | undefined;
   getProjectsByClient: (clientId: string) => Project[];
 
-  // Actions Clients
+  // Client actions
   addClient: (client: Omit<Client, "id">) => Promise<Client>;
   updateClient: (id: string, updates: Partial<Client>) => Promise<void>;
   deleteClient: (id: string) => Promise<void>;
+  deleteAllClients: () => Promise<number>;
   getClientById: (id: string) => Client | undefined;
 
-  // Actions Contrats
+  // Contract actions
   addContract: (
     contract: Omit<Contract, "id" | "createdAt" | "lastModified">
   ) => Promise<Contract>;
@@ -97,21 +85,18 @@ interface DataContextType {
   duplicateContract: (id: string) => Promise<Contract | undefined>;
   getContractById: (id: string) => Contract | undefined;
   getContractsByProject: (projectId: string) => Contract[];
-
-  // Utilitaire
-  resetToDefaultData: () => void;
 }
 
-// ===================== CRÉATION DU CONTEXT =====================
+// ===================== CONTEXT CREATION =====================
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
-// ===================== HELPER STORAGE (MOCK) =====================
+// ===================== STORAGE HELPERS (CONTRACTS ONLY) =====================
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
-    // Si le contenu stocké est corrompu, retour aux données de test
+    // Corrupted local content — fall back to seed data.
   }
   return fallback;
 }
@@ -120,12 +105,8 @@ function saveToStorage<T>(key: string, value: T): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Le stockage local peut être saturé ou restreint par le navigateur
+    // LocalStorage may be full or blocked.
   }
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
 }
 
 function daysAgo(n: number): Date {
@@ -139,120 +120,107 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [lastSeenActivityId, setLastSeenActivityId] = useState<string | null>(() =>
+    localStorage.getItem(LAST_SEEN_ACTIVITY_KEY)
+  );
 
-  // ----- Chargement initial des données -----
+  const hasUnreadActivity =
+    recentActivity.length > 0 && String(recentActivity[0]?.id) !== String(lastSeenActivityId);
+
+  const markActivityAsSeen = () => {
+    const newestId = recentActivity[0]?.id ?? null;
+    if (newestId) {
+      localStorage.setItem(LAST_SEEN_ACTIVITY_KEY, String(newestId));
+    }
+    setLastSeenActivityId(newestId ? String(newestId) : null);
+  };
+
+  // Mounted at the <App> level alongside AuthProvider. Fetching must wait
+  // for auth to settle so it doesn't fire prematurely or leak previous
+  // account data after logout.
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+
   useEffect(() => {
+    if (isAuthLoading) return;
+
+    if (!isAuthenticated) {
+      // Clear real data on logout so nothing from the previous account lingers.
+      setProjects([]);
+      setClients([]);
+      setRecentActivity([]);
+      setIsLoading(false);
+      return;
+    }
+
     const initData = async () => {
       setIsLoading(true);
-      if (USE_MOCK_DATA) {
-        // 🧪 MODE MOCK : Charger depuis le LocalStorage
-        setProjects(loadFromStorage<Project[]>(PROJECTS_STORAGE_KEY, seedProjects));
-        setClients(loadFromStorage<Client[]>(CLIENTS_STORAGE_KEY, seedClients));
 
-        const storedContracts = loadFromStorage<Contract[]>(
-          CONTRACTS_STORAGE_KEY,
-          seedContracts
-        );
-        const revivedContracts = storedContracts.map((c) => ({
+      const storedContracts = loadFromStorage<Contract[]>(CONTRACTS_STORAGE_KEY, seedContracts);
+      setContracts(
+        storedContracts.map((c) => ({
           ...c,
           createdAt: new Date(c.createdAt),
           lastModified: new Date(c.lastModified),
-        }));
-        setContracts(revivedContracts);
+        }))
+      );
 
-        setRecentActivity(
-          loadFromStorage<RecentActivity[]>(
-            ACTIVITY_STORAGE_KEY,
-            initialRecentActivity
-          )
-        );
-      } else {
-        // 🌐 MODE API : Récupérer les données réelles du serveur
-        try {
-          const [fetchedProjects, fetchedClients, fetchedContracts, fetchedActivities] =
-            await Promise.all([
-              dataApi.getProjects(),
-              dataApi.getClients(),
-              dataApi.getContracts(),
-              dataApi.getActivities(),
-            ]);
-
-          setProjects(fetchedProjects);
-          setClients(fetchedClients);
-          setContracts(
-            fetchedContracts.map((c) => ({
-              ...c,
-              createdAt: new Date(c.createdAt),
-              lastModified: new Date(c.lastModified),
-            }))
-          );
-          setRecentActivity(fetchedActivities);
-        } catch (error) {
-          console.error("Erreur lors du chargement des données API :", error);
-        }
+      try {
+        const [fetchedProjects, fetchedClients, fetchedActivity] = await Promise.all([
+          dataApi.getProjects(),
+          dataApi.getClients(),
+          dataApi.getActivities(),
+        ]);
+        setProjects(fetchedProjects);
+        setClients(fetchedClients);
+        setRecentActivity(fetchedActivity);
+      } catch (error) {
+        console.error("Error while loading data from the API:", error);
       }
+
       setIsLoading(false);
     };
 
-    // Fix ESLint: Traitement explicite de la promesse
     void initData();
-  }, []);
+  }, [isAuthenticated, isAuthLoading]);
 
-  // ----- Persistence dans LocalStorage (Seulement en Mode Mock) -----
+  // Persist contracts to localStorage.
   useEffect(() => {
-    if (USE_MOCK_DATA && !isLoading) {
-      saveToStorage(PROJECTS_STORAGE_KEY, projects);
-    }
-  }, [projects, isLoading]);
-
-  useEffect(() => {
-    if (USE_MOCK_DATA && !isLoading) {
-      saveToStorage(CLIENTS_STORAGE_KEY, clients);
-    }
-  }, [clients, isLoading]);
-
-  useEffect(() => {
-    if (USE_MOCK_DATA && !isLoading) {
+    if (USE_MOCK_CONTRACTS && !isLoading) {
       saveToStorage(CONTRACTS_STORAGE_KEY, contracts);
     }
   }, [contracts, isLoading]);
 
-  useEffect(() => {
-    if (USE_MOCK_DATA && !isLoading) {
-      saveToStorage(ACTIVITY_STORAGE_KEY, recentActivity);
-    }
-  }, [recentActivity, isLoading]);
+  // ===================== DASHBOARD ACTIONS =====================
 
-  // ===================== DASHBOARD — ACTIONS =====================
-
-  /**
-   * Enregistre une nouvelle activité dans le journal récapitulatif
-   */
+  /** Appends a local activity entry. Used by contract actions only — real
+   * CRUD actions are logged server-side and re-fetched via refreshActivity. */
   const addActivity: DataContextType["addActivity"] = async (activity) => {
-    if (USE_MOCK_DATA) {
-      const newActivity: RecentActivity = {
-        ...activity,
-        id: `activity-${Date.now()}`,
-      };
-      setRecentActivity((prev) => [newActivity, ...prev].slice(0, 20));
-      return newActivity;
-    } else {
-      const created = await dataApi.createActivity(activity);
-      setRecentActivity((prev) => [created, ...prev].slice(0, 20));
-      return created;
+    const newActivity: RecentActivity = {
+      ...activity,
+      id: `activity-${Date.now()}`,
+    };
+    setRecentActivity((prev) => [newActivity, ...prev].slice(0, MAX_ACTIVITIES_STORED));
+    return newActivity;
+  };
+
+  /** Re-fetches the activity feed from the backend. Call this after any
+   * server-side action that logs an entry outside of DataContext. */
+  const refreshActivity: DataContextType["refreshActivity"] = async () => {
+    try {
+      const fetched = await dataApi.getActivities();
+      setRecentActivity(fetched);
+    } catch {
+      // Best-effort refresh.
     }
   };
 
-  // ===================== DASHBOARD — VALEURS CALCULÉES =====================
+  // ===================== DASHBOARD — COMPUTED VALUES =====================
 
-  // Statistiques globales recalculées à chaque changement de projets/clients/contrats
   const dashboardStats: DashboardStat[] = useMemo(() => {
     const totalProjects = projects.length;
-    const activeCount = projects.filter((p) => p.status === "Processing").length;
     const completedCount = projects.filter((p) => p.status === "Completed").length;
     const draftCount = projects.filter((p) => p.status === "Draft").length;
     const totalClients = clients.length;
-    const totalContracts = contracts.length;
 
     const projectsThisWeek = projects.filter(
       (p) => new Date(p.createdAt) >= daysAgo(7)
@@ -260,54 +228,42 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const clientsThisWeek = clients.filter(
       (c) => c.createdAt && new Date(c.createdAt) >= daysAgo(7)
     ).length;
-    const contractsThisWeek = contracts.filter(
-      (c) => new Date(c.createdAt) >= daysAgo(7)
-    ).length;
     const completionRate =
       totalProjects > 0 ? Math.round((completedCount / totalProjects) * 100) : 0;
 
+    // NOTE: "Active Projects" was removed — status is only ever "Draft" today
+    // and the card was always stuck at 0. "AI Generations" was also removed:
+    // it counted localStorage mock contracts, misrepresenting them as live data.
+    // Re-add once /api/specs/ is wired to real per-project generation counts.
     return [
       {
         id: "stat-total-projects",
         label: "Total Projects",
         value: totalProjects,
-        trend: `+${projectsThisWeek} cette semaine`,
-      },
-      {
-        id: "stat-active-projects",
-        label: "Active Projects",
-        value: activeCount,
-        trend: "En cours",
+        trend: `+${projectsThisWeek} this week`,
       },
       {
         id: "stat-completed-projects",
         label: "Completed Projects",
         value: completedCount,
-        trend: `${completionRate}% taux de réussite`,
+        trend: `${completionRate}% success rate`,
       },
       {
         id: "stat-draft-projects",
         label: "Draft Projects",
         value: draftCount,
-        trend: "Brouillon",
+        trend: "In draft",
         isLive: true,
-      },
-      {
-        id: "stat-ai-generations",
-        label: "AI Generations",
-        value: totalContracts,
-        trend: `+${contractsThisWeek} cette semaine`,
       },
       {
         id: "stat-total-clients",
         label: "Total Clients",
         value: totalClients,
-        trend: `+${clientsThisWeek} cette semaine`,
+        trend: `+${clientsThisWeek} this week`,
       },
     ];
-  }, [projects, clients, contracts]);
+  }, [projects, clients]);
 
-  // Les 4 projets les plus récents
   const recentProjects: RecentProject[] = useMemo(() => {
     return [...projects]
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
@@ -326,73 +282,43 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const quickActions: QuickAction[] = quickActionsList;
 
-  // ===================== ACTIONS PROJETS =====================
+  // ===================== PROJECT ACTIONS =====================
 
   const addProject: DataContextType["addProject"] = async (project) => {
-    if (USE_MOCK_DATA) {
-      const newProject: Project = {
-        ...project,
-        id: `project-${Date.now()}`,
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
-      };
-      setProjects((prev) => [newProject, ...prev]);
-
-      setClients((prev) =>
-        prev.map((c) =>
-          c.id === newProject.clientId
-            ? { ...c, projectsCount: c.projectsCount + 1 }
-            : c
-        )
-      );
-
-      void addActivity({
-        title: "Projet créé",
-        description: `${newProject.name} · ${newProject.clientName}`,
-        date: nowIso().slice(0, 10),
-        time: "À l'instant",
-        user: "Vous",
-        source: "Manual",
-        projectId: newProject.id,
-        clientId: newProject.clientId,
-      });
-
-      return newProject;
-    } else {
-      const created = await dataApi.createProject(project);
-      setProjects((prev) => [created, ...prev]);
-      return created;
-    }
+    const created = await dataApi.createProject(project);
+    setProjects((prev) => [created, ...prev]);
+    // Keep the client's projectsCount in sync locally.
+    setClients((prev) =>
+      prev.map((c) => (c.id === created.clientId ? { ...c, projectsCount: c.projectsCount + 1 } : c))
+    );
+    // Refresh activity feed so the dashboard reflects the backend log immediately.
+    dataApi.getActivities().then(setRecentActivity).catch(() => undefined);
+    return created;
   };
 
   const updateProject: DataContextType["updateProject"] = async (id, updates) => {
-    if (USE_MOCK_DATA) {
-      setProjects((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, ...updates, updatedAt: nowIso() } : p))
-      );
-    } else {
-      const updated = await dataApi.updateProject(id, updates);
-      setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
-    }
+    const updated = await dataApi.updateProject(id, updates);
+    setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
   };
 
   const deleteProject: DataContextType["deleteProject"] = async (id) => {
-    if (USE_MOCK_DATA) {
-      const target = projects.find((p) => p.id === id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-      if (target) {
-        setClients((prev) =>
-          prev.map((c) =>
-            c.id === target.clientId
-              ? { ...c, projectsCount: Math.max(0, c.projectsCount - 1) }
-              : c
-          )
-        );
-      }
-    } else {
-      await dataApi.deleteProject(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
+    await dataApi.deleteProject(id);
+    const target = projects.find((p) => p.id === id);
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    if (target) {
+      setClients((prev) =>
+        prev.map((c) =>
+          c.id === target.clientId ? { ...c, projectsCount: Math.max(0, c.projectsCount - 1) } : c
+        )
+      );
     }
+  };
+
+  const deleteAllProjects: DataContextType["deleteAllProjects"] = async () => {
+    const { deleted } = await dataApi.deleteAllProjects();
+    setProjects([]);
+    setClients((prev) => prev.map((c) => ({ ...c, projectsCount: 0 })));
+    return deleted;
   };
 
   const getProjectById: DataContextType["getProjectById"] = (id) =>
@@ -401,146 +327,100 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const getProjectsByClient: DataContextType["getProjectsByClient"] = (clientId) =>
     projects.filter((p) => p.clientId === clientId || p.clientName === clientId);
 
-  // ===================== ACTIONS CLIENTS =====================
+  // ===================== CLIENT ACTIONS =====================
 
   const addClient: DataContextType["addClient"] = async (client) => {
-    if (USE_MOCK_DATA) {
-      const newClient: Client = {
-        ...client,
-        id: `client-${Date.now()}`,
-        createdAt: nowIso(),
-      };
-      setClients((prev) => [newClient, ...prev]);
-
-      void addActivity({
-        title: "Client ajouté",
-        description: `${newClient.name} · ${newClient.company}`,
-        date: nowIso().slice(0, 10),
-        time: "À l'instant",
-        user: "Vous",
-        source: "Manual",
-        clientId: newClient.id,
-      });
-
-      return newClient;
-    } else {
-      const created = await dataApi.createClient(client);
-      setClients((prev) => [created, ...prev]);
-      return created;
-    }
+    const created = await dataApi.createClient(client);
+    setClients((prev) => [created, ...prev]);
+    dataApi.getActivities().then(setRecentActivity).catch(() => undefined);
+    return created;
   };
 
   const updateClient: DataContextType["updateClient"] = async (id, updates) => {
-    if (USE_MOCK_DATA) {
-      setClients((prev) => prev.map((c) => (c.id === id ? { ...c, ...updates } : c)));
-    } else {
-      const updated = await dataApi.updateClient(id, updates);
-      setClients((prev) => prev.map((c) => (c.id === id ? updated : c)));
-    }
+    const updated = await dataApi.updateClient(id, updates);
+    setClients((prev) => prev.map((c) => (c.id === id ? updated : c)));
   };
 
   const deleteClient: DataContextType["deleteClient"] = async (id) => {
-    if (USE_MOCK_DATA) {
-      setClients((prev) => prev.filter((c) => c.id !== id));
-      // Suppression en cascade des projets associés
-      setProjects((prev) => prev.filter((p) => p.clientId !== id));
-    } else {
-      await dataApi.deleteClient(id);
-      setClients((prev) => prev.filter((c) => c.id !== id));
-    }
+    await dataApi.deleteClient(id);
+    setClients((prev) => prev.filter((c) => c.id !== id));
+    // Cascade-delete the client's projects locally so none are orphaned.
+    setProjects((prev) => prev.filter((p) => p.clientId !== id));
+  };
+
+  const deleteAllClients: DataContextType["deleteAllClients"] = async () => {
+    const { deleted } = await dataApi.deleteAllClients();
+    // Backend cascades to projects — clear both lists locally.
+    setClients([]);
+    setProjects([]);
+    return deleted;
   };
 
   const getClientById: DataContextType["getClientById"] = (id) =>
     clients.find((c) => c.id === id);
 
-  // ===================== ACTIONS CONTRATS =====================
+  // ===================== CONTRACT ACTIONS =====================
+  // Always localStorage (USE_MOCK_CONTRACTS) — no compatible backend yet.
 
   const addContract: DataContextType["addContract"] = async (contract) => {
-    if (USE_MOCK_DATA) {
-      const now = new Date();
-      const newContract: Contract = {
-        ...contract,
-        id: `contract-${Date.now()}`,
-        createdAt: now,
-        lastModified: now,
-      };
-      setContracts((prev) => [newContract, ...prev]);
+    const now = new Date();
+    const newContract: Contract = {
+      ...contract,
+      id: `contract-${Date.now()}`,
+      createdAt: now,
+      lastModified: now,
+    };
+    setContracts((prev) => [newContract, ...prev]);
 
-      void addActivity({
-        title: "Spécification générée",
-        description: `${newContract.projectName} · ${newContract.type}`,
-        date: now.toISOString().slice(0, 10),
-        time: "À l'instant",
-        user: "Vous",
-        source: "AI",
-        projectId: newContract.projectId,
-        clientId: newContract.clientId,
-        contractId: newContract.id,
-      });
+    void addActivity({
+      title: "Specification generated",
+      description: `${newContract.projectName} · ${newContract.type}`,
+      date: now.toISOString().slice(0, 10),
+      time: "Just now",
+      user: "You",
+      source: "AI",
+      projectId: newContract.projectId,
+      clientId: newContract.clientId,
+      contractId: newContract.id,
+    });
 
-      return newContract;
-    } else {
-      const created = await dataApi.createContract(contract);
-      setContracts((prev) => [created, ...prev]);
-      return created;
-    }
+    return newContract;
   };
 
   const updateContract: DataContextType["updateContract"] = async (id, updates) => {
-    if (USE_MOCK_DATA) {
-      setContracts((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, ...updates, lastModified: new Date() } : c))
-      );
-    } else {
-      const updated = await dataApi.updateContract(id, updates);
-      setContracts((prev) => prev.map((c) => (c.id === id ? updated : c)));
-    }
+    setContracts((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...updates, lastModified: new Date() } : c))
+    );
   };
 
   const deleteContract: DataContextType["deleteContract"] = async (id) => {
-    if (USE_MOCK_DATA) {
-      setContracts((prev) => prev.filter((c) => c.id !== id));
-    } else {
-      await dataApi.deleteContract(id);
-      setContracts((prev) => prev.filter((c) => c.id !== id));
-    }
+    setContracts((prev) => prev.filter((c) => c.id !== id));
   };
 
   const toggleContractFavorite: DataContextType["toggleContractFavorite"] = async (
     id
   ) => {
-    if (USE_MOCK_DATA) {
-      setContracts((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, isFavorite: !c.isFavorite } : c))
-      );
-    } else {
-      const updated = await dataApi.toggleContractFavorite(id);
-      setContracts((prev) => prev.map((c) => (c.id === id ? updated : c)));
-    }
+    setContracts((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, isFavorite: !c.isFavorite } : c))
+    );
   };
 
   const duplicateContract: DataContextType["duplicateContract"] = async (id) => {
-    if (USE_MOCK_DATA) {
-      const target = contracts.find((c) => c.id === id);
-      if (!target) return undefined;
+    const target = contracts.find((c) => c.id === id);
+    if (!target) return undefined;
 
-      const now = new Date();
-      const duplicated: Contract = {
-        ...target,
-        id: `contract-${Date.now()}`,
-        projectName: `${target.projectName} (Copie)`,
-        createdAt: now,
-        lastModified: now,
-        isFavorite: false,
-      };
+    const now = new Date();
+    const duplicated: Contract = {
+      ...target,
+      id: `contract-${Date.now()}`,
+      projectName: `${target.projectName} (Copy)`,
+      createdAt: now,
+      lastModified: now,
+      isFavorite: false,
+    };
 
-      setContracts((prev) => [duplicated, ...prev]);
-      return duplicated;
-    } else {
-      const duplicated = await dataApi.duplicateContract(id);
-      setContracts((prev) => [duplicated, ...prev]);
-      return duplicated;
-    }
+    setContracts((prev) => [duplicated, ...prev]);
+    return duplicated;
   };
 
   const getContractById: DataContextType["getContractById"] = (id) =>
@@ -550,26 +430,6 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     projectId
   ) => contracts.filter((c) => c.projectId === projectId);
 
-  // ===================== REINITIALISATION =====================
-
-  const resetToDefaultData = () => {
-    localStorage.removeItem(PROJECTS_STORAGE_KEY);
-    localStorage.removeItem(CLIENTS_STORAGE_KEY);
-    localStorage.removeItem(CONTRACTS_STORAGE_KEY);
-    localStorage.removeItem(ACTIVITY_STORAGE_KEY);
-
-    setProjects(seedProjects);
-    setClients(seedClients);
-    setContracts(
-      seedContracts.map((c) => ({
-        ...c,
-        createdAt: new Date(c.createdAt),
-        lastModified: new Date(c.lastModified),
-      }))
-    );
-    setRecentActivity(initialRecentActivity);
-  };
-
   return (
     <DataContext.Provider
       value={{
@@ -578,19 +438,23 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         contracts,
         recentActivity,
         isLoading,
-        isMockMode: USE_MOCK_DATA,
+        hasUnreadActivity,
+        markActivityAsSeen,
         dashboardStats,
         recentProjects,
         quickActions,
         addActivity,
+        refreshActivity,
         addProject,
         updateProject,
         deleteProject,
+        deleteAllProjects,
         getProjectById,
         getProjectsByClient,
         addClient,
         updateClient,
         deleteClient,
+        deleteAllClients,
         getClientById,
         addContract,
         updateContract,
@@ -599,7 +463,6 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         duplicateContract,
         getContractById,
         getContractsByProject,
-        resetToDefaultData,
       }}
     >
       {children}
@@ -607,11 +470,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   );
 };
 
-// ===================== HOOK PERSONNALISÉ =====================
+// ===================== CUSTOM HOOK =====================
 export const useData = (): DataContextType => {
   const ctx = useContext(DataContext);
   if (!ctx) {
-    throw new Error("useData doit être utilisé au sein d'un <DataProvider>");
+    throw new Error("useData must be used within a <DataProvider>");
   }
   return ctx;
 };

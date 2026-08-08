@@ -1,24 +1,16 @@
 /* eslint-disable react-refresh/only-export-components */
 
 /**
- * ------------------------------------------------------------------
- * EDITOR CONTEXT & PROVIDER
- * ------------------------------------------------------------------
+ * Editor Context — manages the active contract/draft state for DocumentEditor.
  *
- * Ce Context orchestre l'état global du contrat/brouillon en cours
- * d'édition dans l'éditeur de documents (`DocumentEditor`).
+ * Bridges AI generation (AIContractGenerator) and the editor:
+ * 1. AI generates a document and calls setActiveContract().
+ * 2. The editor reads the active contract from this context and saves
+ *    changes in real time via updateActiveContract().
  *
- * Il assure le lien entre le générateurs IA (`AIContractGenerator`)
- * et l'Éditeur (`DocumentEditor`) :
- * 1. L'IA génère le document et appelle `setActiveContract(...)`.
- * 2. L'Éditeur lit le document actif depuis ce contexte et sauvegarde
- *    les modifications en temps réel via `updateActiveContract(...)`.
- *
- * Fonctionnalité clef (Mock Switcher) :
- * Grâce à VITE_USE_MOCK_DATA, il bascule automatiquement entre :
- * - Mode Mock (Local Storage / Brouillon local)
- * - Mode API (Serveur Backend réel via editorApi)
- * ------------------------------------------------------------------
+ * Mock switcher: VITE_USE_MOCK_DATA toggles between localStorage (mock)
+ * and the real backend (editorApi). The backend endpoint /api/editor/active
+ * is live (apps/editor), so non-mock mode works for real.
  */
 
 import React, {
@@ -29,6 +21,7 @@ import React, {
   ReactNode,
 } from "react";
 import { editorApi } from "../api/editor.api";
+import { useAuth } from "./AuthContext";
 
 // ===================== TYPES =====================
 
@@ -57,26 +50,31 @@ export interface ActiveContract {
   title: string;
   clientName?: string;
   projectName?: string;
+  // Project this draft is tagged to (picked from the editor selector).
+  // Still a single draft per user — this only labels which project it's for.
+  projectId?: string;
   language: AiOutputLanguage;
   sections: DocumentSection[];
   source: "ai-generated" | "manual";
-  createdAt: string; // Dynamic ISO string format
+  createdAt: string;
+  updatedAt?: string; // Server-side last-save timestamp (ActiveDraft.updated_at)
 }
 
 // ===================== CONFIGURATION & MOCK SWITCHER =====================
-const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_DATA === "true" || true;
+// Previously forced mock mode permanently via `|| true`. Fixed to respect
+// the env variable so the real backend can be used when set to false.
+const USE_MOCK_DATA = import.meta.env.VITE_USE_MOCK_DATA === "true";
 
-// Clé d'accès au stockage local (LocalStorage)
 const ACTIVE_CONTRACT_STORAGE_KEY = "app_active_contract";
 
 // ===================== INTERFACE CONTEXT =====================
 interface EditorContextType {
-  // États
+  // State
   activeContract: ActiveContract | null;
   isLoading: boolean;
-  isMockMode: boolean; // Indique à l'application quel mode est actif
+  isMockMode: boolean;
 
-  // Actions Contrat Actif
+  // Active contract actions
   setActiveContract: (contract: ActiveContract) => Promise<void>;
   updateActiveContract: (
     updates: Partial<Omit<ActiveContract, "sections">> & {
@@ -86,7 +84,7 @@ interface EditorContextType {
   updateActiveSections: (sections: DocumentSection[]) => Promise<void>;
   clearActiveContract: () => Promise<void>;
 
-  // Action Génération IA
+  // AI generation
   generateContractWithAi: (promptData: {
     prompt: string;
     language: string;
@@ -95,16 +93,16 @@ interface EditorContextType {
   }) => Promise<ActiveContract>;
 }
 
-// ===================== CRÉATION DU CONTEXT =====================
+// ===================== CREATE CONTEXT =====================
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
 
-// ===================== HELPER STORAGE (MOCK) =====================
+// ===================== STORAGE HELPERS (MOCK ONLY) =====================
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
-    // Si le contenu stocké est corrompu, retour au fallback
+    // Corrupted storage — fall back.
   }
   return fallback;
 }
@@ -117,53 +115,65 @@ function saveToStorage<T>(key: string, value: T | null): void {
       localStorage.removeItem(key);
     }
   } catch {
-    // Le stockage local peut être saturé ou restreint par le navigateur
+    // Storage may be full or blocked.
   }
 }
 
-// ===================== EDITORPROVIDER COMPONENT =====================
+// ===================== EDITOR PROVIDER =====================
 export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [activeContract, setActiveContractState] = useState<ActiveContract | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // ----- Chargement initial du contrat actif -----
+  // EditorProvider mounts globally in <App>, including public routes (/signin,
+  // /signup, /). Waits for AuthContext to finish session validation before
+  // fetching, avoiding 401s on unauthenticated pages. Clears state on logout
+  // so the previous account's draft never lingers.
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+
+  // ----- Initial load -----
   useEffect(() => {
+    if (isAuthLoading) return;
+
+    if (!USE_MOCK_DATA && !isAuthenticated) {
+      setActiveContractState(null);
+      setIsLoading(false);
+      return;
+    }
+
     const initEditor = async () => {
       setIsLoading(true);
       if (USE_MOCK_DATA) {
-        // 🧪 MODE MOCK : Charger depuis le LocalStorage
+        // Mock mode: load from localStorage
         const stored = loadFromStorage<ActiveContract | null>(
           ACTIVE_CONTRACT_STORAGE_KEY,
           null
         );
         setActiveContractState(stored);
       } else {
-        // 🌐 MODE API : Récupérer le contrat actif depuis le serveur
+        // API mode: fetch from server
         try {
           const fetched = await editorApi.getActiveContract();
           setActiveContractState(fetched);
         } catch (error) {
-          console.error("Erreur lors du chargement du contrat actif depuis l'API :", error);
+          console.error("Failed to load active contract from API:", error);
         }
       }
       setIsLoading(false);
     };
 
     void initEditor();
-  }, []);
+  }, [isAuthenticated, isAuthLoading]);
 
-  // ----- Persistence dans LocalStorage (Seulement en Mode Mock) -----
+  // Persist to localStorage (mock only).
   useEffect(() => {
     if (USE_MOCK_DATA && !isLoading) {
       saveToStorage(ACTIVE_CONTRACT_STORAGE_KEY, activeContract);
     }
   }, [activeContract, isLoading]);
 
-  // ===================== ACTIONS CONTRAT ACTIF =====================
+  // ===================== ACTIVE CONTRACT ACTIONS =====================
 
-  /**
-   * Définit un nouveau contrat actif (ex: après génération IA ou ouverture d'un modèle)
-   */
+  /** Sets a new active contract (e.g. after AI generation or opening a template). */
   const setActiveContract: EditorContextType["setActiveContract"] = async (contract) => {
     setActiveContractState(contract);
 
@@ -172,9 +182,7 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   };
 
-  /**
-   * Met à jour partiellement le contrat actif en cours d'édition
-   */
+  /** Partial update of the active contract being edited. */
   const updateActiveContract: EditorContextType["updateActiveContract"] = async (
     updates
   ) => {
@@ -192,18 +200,14 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   };
 
-  /**
-   * Remplacement direct de la liste des sections du contrat
-   */
+  /** Direct replacement of the contract's section list. */
   const updateActiveSections: EditorContextType["updateActiveSections"] = async (
     sections
   ) => {
     await updateActiveContract({ sections });
   };
 
-  /**
-   * Réinitialise / Supprime le brouillon ou le contrat actif
-   */
+  /** Resets / deletes the active draft. */
   const clearActiveContract: EditorContextType["clearActiveContract"] = async () => {
     setActiveContractState(null);
 
@@ -214,11 +218,9 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   };
 
-  // ===================== GENERATION IA =====================
+  // ===================== AI GENERATION =====================
 
-  /**
-   * Génère un contrat via l'IA et le définit immédiatement comme contrat actif
-   */
+  /** Generates a contract via AI and immediately sets it as active. */
   const generateContractWithAi: EditorContextType["generateContractWithAi"] = async (
     promptData
   ) => {
@@ -226,7 +228,7 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     let generated: ActiveContract;
 
     if (USE_MOCK_DATA) {
-      // Simulation locale en mode Mock
+      // Local mock simulation
       generated = {
         title: promptData.projectName || "Nouveau Contrat Généré",
         clientName: promptData.clientName || "Client",
@@ -252,7 +254,7 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         ],
       };
     } else {
-      // Appel API réel
+      // Real API call
       generated = await editorApi.generateContractWithAi(promptData);
     }
 
@@ -279,11 +281,11 @@ export const EditorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   );
 };
 
-// ===================== HOOK PERSONNALISÉ =====================
+// ===================== CUSTOM HOOK =====================
 export const useEditor = (): EditorContextType => {
   const ctx = useContext(EditorContext);
   if (!ctx) {
-    throw new Error("useEditor doit être utilisé au sein d'un <EditorProvider>");
+    throw new Error("useEditor must be used within an <EditorProvider>");
   }
   return ctx;
 };

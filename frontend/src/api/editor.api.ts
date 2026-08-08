@@ -2,92 +2,66 @@ import { api } from "./axios";
 import { ActiveContract, DocumentSection } from "../context/EditorContext";
 
 /**
- * ------------------------------------------------------------------
- * EDITOR API SERVICE
- * ------------------------------------------------------------------
- *
- * Rôle :
- * Gère toutes les requêtes réseau vers le Backend pour :
- * - Le contrat/brouillon actif en cours d'édition (Active Contract)
- * - La manipulation des sections du document (Document Sections)
- * - La génération du contenu via l'IA (AI Generation)
- *
- * Ce fichier ne contient QUE des requêtes Axios. Aucun état React.
- * ------------------------------------------------------------------
+ * Editor API service — axios-only, no React state.
+ * Handles active contract/draft editing, document sections, and AI generation.
  */
 
 export const editorApi = {
-  // ===================== Contrat Actif / Brouillon =====================
+  // ===================== Active Contract / Draft =====================
 
-  /**
-   * Récupère le contrat actif ou brouillon en cours depuis le serveur.
-   */
+  /** Fetches the active contract or draft from the server. */
   async getActiveContract(): Promise<ActiveContract | null> {
-    const response = await api.get<ActiveContract | null>("/editor/active");
+    const response = await api.get<ActiveContract | null>("/editor/active/");
     return response.data;
   },
 
-  /**
-   * Enregistre ou met à jour le contrat actif complet sur le serveur.
-   */
+  /** Saves or updates the full active contract on the server. */
   async saveActiveContract(contract: ActiveContract): Promise<ActiveContract> {
-    const response = await api.put<ActiveContract>("/editor/active", contract);
+    const response = await api.put<ActiveContract>("/editor/active/", contract);
     return response.data;
   },
 
-  /**
-   * Applique une mise à jour partielle au contrat actif.
-   */
+  /** Applies a partial update to the active contract. */
   async updateActiveContract(
     updates: Partial<ActiveContract>
   ): Promise<ActiveContract> {
-    const response = await api.patch<ActiveContract>("/editor/active", updates);
+    const response = await api.patch<ActiveContract>("/editor/active/", updates);
     return response.data;
   },
 
-  /**
-   * Réinitialise / efface le contrat actif côté serveur.
-   */
+  /** Resets / clears the active contract on the server. */
   async clearActiveContract(): Promise<void> {
-    await api.delete("/editor/active");
+    await api.delete("/editor/active/");
   },
 
-  // ===================== Sections du Document =====================
+  // ===================== Document Sections =====================
 
-  /**
-   * Met à jour uniquement la liste des sections du contrat actif.
-   */
+  /** Updates only the active contract's section list. */
   async updateSections(sections: DocumentSection[]): Promise<DocumentSection[]> {
     const response = await api.put<DocumentSection[]>(
-      "/editor/active/sections",
+      "/editor/active/sections/",
       { sections }
     );
     return response.data;
   },
 
-  /**
-   * Ajoute une nouvelle section au document.
-   */
+  /** Adds a new section to the document. */
   async addSection(section: Omit<DocumentSection, "id">): Promise<DocumentSection> {
     const response = await api.post<DocumentSection>(
-      "/editor/active/sections",
+      "/editor/active/sections/",
       section
     );
     return response.data;
   },
 
-  /**
-   * Supprime une section spécifique par son ID.
-   */
+  /** Deletes a specific section by ID. */
   async deleteSection(sectionId: string): Promise<void> {
-    await api.delete(`/editor/active/sections/${sectionId}`);
+    await api.delete(`/editor/active/sections/${sectionId}/`);
   },
 
-  // ===================== Génération IA =====================
+  // ===================== AI Generation =====================
 
-  /**
-   * Envoie les paramètres de demande au générateur IA et retourne le contrat structuré.
-   */
+  /** Sends request parameters to the AI generator and returns the structured contract. */
   async generateContractWithAi(promptData: {
     prompt: string;
     language: string;
@@ -95,8 +69,23 @@ export const editorApi = {
     projectName?: string;
   }): Promise<ActiveContract> {
     const response = await api.post<ActiveContract>(
-      "/editor/generate",
+      "/editor/generate/",
       promptData
+    );
+    return response.data;
+  },
+
+  // ===================== Images (rich editor) =====================
+
+  /** Uploads an image from the editor toolbar and returns its permanent URL
+   * for direct insertion into the section HTML. */
+  async uploadImage(file: File): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await api.post<{ url: string }>(
+      "/editor/active/upload-image/",
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } }
     );
     return response.data;
   },

@@ -5,29 +5,72 @@ import {
   UserSubscription,
   BillingRecord,
   SystemSettings,
-} from "../mock/settings";
+} from "../types/settings";
 
 /**
- * ------------------------------------------------------------------
- * SETTINGS API SERVICE
- * ------------------------------------------------------------------
- *
- * Rôle :
- * Gère toutes les requêtes réseau vers le Backend pour :
- * - Les Préférences de l'utilisateur (User Preferences)
- * - Les Paramètres de l'espace de travail (Workspace Settings)
- * - La Gestion des abonnements et abonnés (Subscriptions & Plans)
- * - L'Historique de facturation (Billing History)
- * - Les Paramètres système (System Settings)
- *
- * Ce fichier ne contient QUE des requêtes Axios. Aucun état React.
- * ------------------------------------------------------------------
+ * Settings API service — persisted Django models, no local-only behaviour.
+ * Routes: preferences, workspace, billing (plans/subscription/history),
+ * system settings, import/reset.
  */
 
+function normalizePlan(raw: {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  price: number;
+  currency: string;
+  popular?: boolean;
+  limits: { projects: number | "unlimited"; teamMembers: number | "unlimited"; aiGenerations: number | "unlimited"; storage: string };
+  features: { label: string; included: boolean }[];
+}): Plan {
+  return {
+    ...raw,
+    period: raw.price === 0 ? "forever" : "month",
+    limits: {
+      ...raw.limits,
+      // No support tier server-side — approximated from plan metadata.
+      support: raw.popular ? "priority" : raw.price === 0 ? "email" : "24/7",
+    },
+  };
+}
+
+function normalizeSubscription(raw: {
+  planId: string;
+  billingCycle: "monthly" | "yearly";
+  status: "active" | "cancelled" | "expired";
+  autoRenew: boolean;
+  startDate: string;
+  endDate: string | null;
+}): UserSubscription {
+  return {
+    planId: raw.planId,
+    status: raw.status,
+    startDate: new Date(raw.startDate),
+    endDate: raw.endDate ? new Date(raw.endDate) : new Date(),
+    billingCycle: raw.billingCycle,
+    autoRenew: raw.autoRenew,
+  };
+}
+
+function normalizeSystemSettings(raw: {
+  maintenanceMode: boolean;
+  version: string;
+  lastUpdated: string;
+  features: {
+    aiGeneration: boolean;
+    documentEditor: boolean;
+    teamCollaboration: boolean;
+    analytics: boolean;
+  };
+}): SystemSettings {
+  return { ...raw, lastUpdated: new Date(raw.lastUpdated) } as unknown as SystemSettings;
+}
+
 export const settingsApi = {
-  // ===================== Préférences Utilisateur =====================
+  // ===================== User Preferences =====================
   async getPreferences(): Promise<UserPreferences> {
-    const response = await api.get<UserPreferences>("/settings/preferences");
+    const response = await api.get<UserPreferences>("/settings/preferences/");
     return response.data;
   },
 
@@ -35,15 +78,15 @@ export const settingsApi = {
     prefs: Partial<UserPreferences>
   ): Promise<UserPreferences> {
     const response = await api.patch<UserPreferences>(
-      "/settings/preferences",
+      "/settings/preferences/",
       prefs
     );
     return response.data;
   },
 
-  // ===================== Paramètres Workspace =====================
+  // ===================== Workspace Settings =====================
   async getWorkspaceSettings(): Promise<WorkspaceSettings> {
-    const response = await api.get<WorkspaceSettings>("/settings/workspace");
+    const response = await api.get<WorkspaceSettings>("/settings/workspace/");
     return response.data;
   },
 
@@ -51,68 +94,77 @@ export const settingsApi = {
     settings: Partial<WorkspaceSettings>
   ): Promise<WorkspaceSettings> {
     const response = await api.patch<WorkspaceSettings>(
-      "/settings/workspace",
+      "/settings/workspace/",
       settings
     );
     return response.data;
   },
 
-  // ===================== Abonnements & Plans =====================
+  // ===================== Subscriptions & Plans =====================
   async getSubscription(): Promise<UserSubscription> {
-    const response = await api.get<UserSubscription>("/settings/subscription");
-    return response.data;
+    const response = await api.get("/billing/subscription/");
+    return normalizeSubscription(response.data);
   },
 
   async getPlans(): Promise<Plan[]> {
-    const response = await api.get<Plan[]>("/settings/plans");
-    return response.data;
+    const response = await api.get("/billing/plans/");
+    return response.data.map(normalizePlan);
   },
 
   async upgradePlan(
     planId: string,
     billingCycle: "monthly" | "yearly"
   ): Promise<UserSubscription> {
-    const response = await api.post<UserSubscription>(
-      "/settings/subscription/upgrade",
-      { planId, billingCycle }
-    );
-    return response.data;
+    const response = await api.post("/billing/subscribe/", { planId, billingCycle });
+    return normalizeSubscription(response.data);
   },
 
   async cancelSubscription(): Promise<UserSubscription> {
-    const response = await api.post<UserSubscription>(
-      "/settings/subscription/cancel"
-    );
-    return response.data;
+    const response = await api.post("/billing/subscription/cancel/");
+    return normalizeSubscription(response.data);
   },
 
   async renewSubscription(): Promise<UserSubscription> {
-    const response = await api.post<UserSubscription>(
-      "/settings/subscription/renew"
-    );
-    return response.data;
+    const response = await api.post("/billing/subscription/renew/");
+    return normalizeSubscription(response.data);
   },
 
-  // ===================== Facturation & Historique =====================
+  // ===================== Billing History =====================
   async getBillingHistory(): Promise<BillingRecord[]> {
-    const response = await api.get<BillingRecord[]>("/settings/billing-history");
-    return response.data;
+    const response = await api.get<
+      { id: number; date: string; amount: string; currency: string; status: string; plan: string; description: string }[]
+    >("/billing/history/");
+    return response.data.map((r) => ({
+      ...r,
+      id: String(r.id),
+      date: new Date(r.date),
+      amount: Number(r.amount),
+    })) as unknown as BillingRecord[];
   },
 
-  // ===================== Paramètres Système =====================
+  // ===================== System Settings =====================
   async getSystemSettings(): Promise<SystemSettings> {
-    const response = await api.get<SystemSettings>("/settings/system");
+    const response = await api.get("/settings/system/");
+    return normalizeSystemSettings(response.data);
+  },
+
+  // ===================== Reset =====================
+  async resetSettings(): Promise<{ preferences: UserPreferences; workspaceSettings: WorkspaceSettings }> {
+    const response = await api.post<{
+      preferences: UserPreferences;
+      workspaceSettings: WorkspaceSettings;
+    }>("/settings/reset/");
     return response.data;
   },
 
-  // ===================== Import / Export =====================
+  // ===================== Import =====================
   async importSettings(
     settingsJson: string
   ): Promise<{ preferences: UserPreferences; workspaceSettings: WorkspaceSettings }> {
     const response = await api.post<{
       preferences: UserPreferences;
       workspaceSettings: WorkspaceSettings;
-    }>("/settings/import", { data: settingsJson });
+    }>("/settings/import/", { data: settingsJson });
     return response.data;
   },
 };
